@@ -304,15 +304,15 @@ const NikolaChatComposer: React.FC<NikolaChatComposerProps> = memo(
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
     const syncFromValue = useCallback((el: HTMLTextAreaElement, value: string) => {
-      const nextHasText = value.trim().length > 0;
+      const nextHasText = /\S/.test(value);
       if (nextHasText !== hasTextRef.current) {
         hasTextRef.current = nextHasText;
         setHasText(nextHasText);
       }
-      // Pure O(n) line estimate — zero DOM layout reads (no scrollHeight / height='auto' reflow)
+      // Six estimated lines already reach the 144px cap.
       let lines = 1;
       let charsInLine = 0;
-      for (let i = 0; i < value.length; i += 1) {
+      for (let i = 0; i < value.length && lines < 6; i += 1) {
         if (value.charCodeAt(i) === 10) {
           lines += 1;
           charsInLine = 0;
@@ -590,8 +590,9 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
     const distanceFromBottom =
       container.scrollHeight - container.scrollTop - container.clientHeight;
     const nearBottom = distanceFromBottom <= 100;
+    if (nearBottom === isNearBottomRef.current) return;
     isNearBottomRef.current = nearBottom;
-    setShowScrollToBottom((prev) => (prev === !nearBottom ? prev : !nearBottom));
+    setShowScrollToBottom(!nearBottom);
   }, []);
 
   const scrollToBottom = useCallback(() => {
@@ -599,7 +600,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
     if (!container) return;
     isNearBottomRef.current = true;
     setShowScrollToBottom(false);
-    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    container.scrollTo({ top: container.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }, []);
 
   useEffect(() => {
@@ -618,12 +619,12 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
       return;
     }
     const hasNewLastMsg = Boolean(lastMsgId && lastMsgId !== prevLastMsgIdRef.current);
-    if (chatSending || (hasNewLastMsg && isNearBottomRef.current)) {
+    if ((chatSending || hasNewLastMsg) && isNearBottomRef.current) {
       const isCompact = typeof window !== 'undefined' && window.innerWidth < 768;
       if (isCompact) {
         container.scrollTop = container.scrollHeight;
       } else {
-        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+        container.scrollTo({ top: container.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
       }
       isNearBottomRef.current = true;
       setShowScrollToBottom(false);
