@@ -16,7 +16,22 @@
     <title>Linux_shadow_signal 2.0.0 · Full-Spectrum λ — Statek Mitek_1</title>
   </head>
   <body class="bg-[#090a0c] text-zinc-100 antialiased">
-    <div id="root"></div>
+    <div id="root" style="min-height:100vh;background:#090a0c;color:#eee">
+      <div id="boot" role="status" style="padding:24px;font:16px system-ui">
+        Uruchamianie Shadow…
+        <a href="" style="color:#67e8f9">Odśwież</a>
+      </div>
+    </div>
+    <script>
+      const boot = document.getElementById('boot');
+      function showBootProblem() {
+        if (boot.isConnected) boot.firstChild.textContent = 'Ładowanie trwa zbyt długo lub wystąpił błąd. ';
+      }
+      window.setTimeout(showBootProblem, 20000);
+      window.addEventListener('error', event => {
+        if (event.target instanceof HTMLScriptElement || event instanceof ErrorEvent) showBootProblem();
+      }, true);
+    </script>
     <noscript>Włącz JavaScript, aby uruchomić środowisko Linux_shadow_signal 2.0.0.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

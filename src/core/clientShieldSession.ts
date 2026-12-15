@@ -29,7 +29,7 @@ export async function fetchShieldAuthMode(): Promise<{
   minLength: number;
 }> {
   try {
-    const res = await fetch('/api/security/shield/auth-mode', { cache: 'no-store' });
+    const res = await fetch('/api/security/shield/auth-mode', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
     if (!res.ok) return { mode: 'token_required', minLength: 12 };
     const data = await res.json();
     const mode: ShieldAuthMode =
@@ -88,6 +88,7 @@ export async function ensureOperatorShieldSession(
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
         const res = await fetch('/api/security/shield/session', {
+          signal: AbortSignal.timeout(8000),
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
