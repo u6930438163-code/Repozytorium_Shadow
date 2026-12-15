@@ -173,19 +173,12 @@ export async function shieldFetch(input: RequestInfo | URL, init?: RequestInit):
     try {
       const cloned = res.clone();
       const body = (await cloned.json()) as { lockedByOperator?: boolean; reasonCode?: string; authRequired?: boolean };
-      if (body.authRequired) {
-        activeSession = null;
-        window.dispatchEvent(new Event('shadow:authentication-required'));
-        return res;
-      }
-      if (body?.lockedByOperator && body.reasonCode !== 'IMPERSONATION') {
-        activeSession = null;
-        await ensureOperatorShieldSession('Mateusz Mitek');
-        const retryHeaders = buildShieldHeaders(init?.headers);
-        return fetch(input, {
-          ...init,
-          headers: retryHeaders,
-        });
+      if (body.authRequired || body.lockedByOperator) {
+        // A late response from a revoked request must not clear a newly rotated session.
+        if (headers.get('X-Shadow-Session') === (activeSession?.token ?? null)) {
+          activeSession = null;
+          window.dispatchEvent(new Event('shadow:authentication-required'));
+        }
       }
     } catch {
       // keep original 403 response

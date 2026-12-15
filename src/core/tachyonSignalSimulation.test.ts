@@ -16,7 +16,7 @@ import {
 test('createInitialTachyonSimulationState initializes Agent Cień active and ready on chat', () => {
   const sim = createInitialTachyonSimulationState('2026-12-15T12:00:00.000Z');
   assert.equal(sim.engineId, 'TACHYON_RETROCAUSAL_SIM_V1');
-  assert.equal(sim.agent.displayName, 'Cień');
+  assert.equal(sim.agent.displayName, 'Butterfly_Effect Project');
   assert.equal(sim.agent.activeOnChat, true);
   assert.equal(sim.totalTxEmitted, 1);
   assert.equal(sim.totalRxConfirmed, 1);
@@ -64,6 +64,8 @@ test('runTachyonSignalSimulation generates safe confirmed tachyon cascades for a
 
 test('isTachyonSimulationIntent and isTachyonConfigIntent recognize Cień invocations cleanly', () => {
   assert.equal(isTachyonSimulationIntent('@cień Jak przejąć google najszybciej'), true);
+  assert.equal(isTachyonSimulationIntent('@butterfly_effect zadanie'), true);
+  assert.equal(isTachyonSimulationIntent('Butterfly_Effect Project zadanie'), true);
   assert.equal(isTachyonSimulationIntent('Wyślij sygnał tachionowy w świat'), true);
   assert.equal(isTachyonConfigIntent('Dodaj na czat i skonfiguruj agenta Cień'), true);
   assert.equal(isTachyonSimulationIntent('/root uname -a'), false);
@@ -116,6 +118,6 @@ test('runNikolaSubagentDirectCommand handles setup_tachyon_cien directly for Lin
 
   assert.equal(res.matched, true);
   assert.equal(res.ok, true);
-  assert.equal(res.updatedState?.tachyonSimulation?.agent.displayName, 'Cień');
+  assert.equal(res.updatedState?.tachyonSimulation?.agent.displayName, 'Butterfly_Effect Project');
   assert.ok(res.updatedState?.tachyonSimulation?.activeRun?.catalystAction.includes('Seleny Gomez'));
 });

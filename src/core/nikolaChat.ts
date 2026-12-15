@@ -3634,7 +3634,7 @@ export async function processNikolaChatMessage(
           {
             id: nextChatId('tool-tachyon'),
             toolName: 'tachyon_signal_tx_rx_sim',
-            argsSummary: `agent="Cień", objective="${tachyonSim.run.objective.slice(0, 64)}"`,
+            argsSummary: `agent="Butterfly_Effect Project", objective="${tachyonSim.run.objective.slice(0, 64)}"`,
             status: 'ok',
             durationMs: 4,
             outputPreview: tachyonSim.summary,
@@ -3924,7 +3924,7 @@ export async function processNikolaChatMessage(
             ...vmSynth.rhythmMeta,
             phase: 'IN_RHYTHM_DO',
             whatToDo: isTachyonChatRun
-              ? 'Agent Cień (TX⇄RX) wyemitował sygnał tachionowy w świat i odebrał potwierdzone echo zwrotne RX.'
+              ? 'Agent Butterfly_Effect Project (TX⇄RX) wyemitował sygnał tachionowy w świat i odebrał potwierdzone echo zwrotne RX.'
               : 'Krok 0 O(0) · Rytm polecenia wykryty -> Subagent Linux_Shadow_SI_VM wykonał narzędzie projektu AI Studio bezpośrednio na żywym workspace.',
           }
         : vmSynth.rhythmMeta,
@@ -3932,7 +3932,7 @@ export async function processNikolaChatMessage(
       vllmMeta: {
         nodeId: vmUsedFallback ? 'lucy_01' : 'orbital_station',
         nodeLabel: isTachyonChatRun
-          ? 'Cień (Linux_Shadow_SI_VM · Sygnał Tachionowy TX⇄RX)'
+          ? TACHYON_AGENT_SENDER_NAME
           : `Linux_Shadow_SI_VM · SPHERICAL_STEP0_ABARKUS_V1 O(0) (${vmSynth.rhythmMeta.rhythmCoherencePct}% sync)`,
         model: vmModelUsed,
         mcpTool: isTachyonChatRun

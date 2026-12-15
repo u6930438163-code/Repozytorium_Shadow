@@ -199,7 +199,7 @@ export interface TachyonCausalEventStep {
 export interface TachyonSimulationRun {
   runId: string;
   ts: string;
-  agentName: 'Cień';
+  agentName: 'Butterfly_Effect Project';
   subagentId: 'linux-vm-rhythm-subagent';
   objective: string;
   scenarioKind: 'google_selena_gomez_5s' | 'creative_butterfly_cascade';
@@ -220,7 +220,7 @@ export interface TachyonSimulationRun {
 
 export interface TachyonSimulationAgentConfig {
   agentId: 'cien';
-  displayName: 'Cień';
+  displayName: 'Butterfly_Effect Project';
   fullTitle: string;
   subagentSource: 'Linux_Shadow_SI_VM';
   activeOnChat: boolean;

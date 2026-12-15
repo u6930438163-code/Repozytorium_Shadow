@@ -269,6 +269,7 @@ import {
   extractClientRateLimitKey,
   hashAdminPasscode,
   isSuspiciousProbePath,
+  isOperatorChatPayload,
   isValidWebSocketClientFrame,
   redactSensitiveText,
   stripUnsafeObjectKeys,
@@ -476,6 +477,7 @@ import {
 import {
   configureTachyonAgentCien,
   createInitialTachyonSimulationState,
+  normalizeTachyonAgentDisplayName,
   runTachyonSignalSimulation,
 } from './src/core/tachyonSignalSimulation.ts';
 import { buildDetailedCommandExecutionReport } from './src/core/commandExecutionReport.ts';
@@ -1105,8 +1107,8 @@ let linuxVmRecentExecutions: SubagentCommandExecutionRecord[] = [
     id: 'linux-vm-mission-tachyon-cien',
     ts: bootIso,
     agentId: 'linux_shadow_si_vm',
-    agentLabel: 'Subagent Linux_Shadow_SI_VM · Agent Cień (TX⇄RX)',
-    command: 'misja_subagenta: Stwórz symulację na bazie sygnału tachionowego TX⇄RX oraz dodaj i skonfiguruj na czacie agenta Cień',
+    agentLabel: 'Subagent Linux_Shadow_SI_VM · Agent Butterfly_Effect Project (TX⇄RX)',
+    command: 'misja_subagenta: Stwórz symulację na bazie sygnału tachionowego TX⇄RX oraz dodaj i skonfiguruj na czacie agenta Butterfly_Effect Project',
     mode: 'direct-tool',
     status: 'ok',
     model: 'linux-vm-direct-tool-engine',
@@ -1125,7 +1127,7 @@ let linuxVmRecentExecutions: SubagentCommandExecutionRecord[] = [
         argsSummary: 'action="setup_tachyon_cien" · agent="Cień" · channel="TACHYON-TX-RX://MITEK_1/WORLD-RESONANCE-0D"',
         status: 'ok',
         durationMs: 2,
-        outputPreview: 'Dodano i skonfigurowano agenta Cień na czacie AI Studio oraz silnik symulacji sygnału tachionowego TX⇄RX.',
+        outputPreview: 'Dodano i skonfigurowano agenta Butterfly_Effect Project na czacie AI Studio oraz silnik symulacji sygnału tachionowego TX⇄RX.',
       },
     ],
   },
@@ -1227,7 +1229,7 @@ function persistLinuxVmSubagentBridgeOnDisk(): void {
       countingMode: vmState.mitek1Abarkus?.countingMode ?? 'ABARKUS_PRIMARY',
       abarkusRecordsCount: vmState.mitek1Abarkus?.records.length ?? 42,
       kernelBridge: `${SHADOW_KERNEL_CODENAME} (${SHADOW_KERNEL_VERSION})`,
-      chatCommandPrefixes: ['@linux_shadow_si_vm', '@linux_vm', '@shadow', '@cień', '@mitek_1', '/subagent'],
+      chatCommandPrefixes: ['@linux_shadow_si_vm', '@linux_vm', '@shadow', '@butterfly_effect', '@cień', '@mitek_1', '/subagent'],
       tools: [...NIKOLA_SUBAGENT_TOOL_NAMES],
       mcpStdio: {
         serverName: 'project_linux_client',
@@ -2929,7 +2931,7 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
             cliRunner: 'scripts/subagent-cli.ts',
             tools: ['linux_shadow_si_vm_status', 'linux_shadow_si_vm_execute'],
           },
-          chatCommandPrefixes: ['@linux_shadow_si_vm', '@linux_vm', '@shadow', '@cień', '@mitek_1', '/subagent'],
+          chatCommandPrefixes: ['@linux_shadow_si_vm', '@linux_vm', '@shadow', '@butterfly_effect', '@cień', '@mitek_1', '/subagent'],
           syncedAt: nowIso,
         },
         null,
@@ -3622,6 +3624,9 @@ if (
       : vmState.linuxVmChatUser,
   };
   needsInitialPersist = true;
+}
+if (vmState.tachyonSimulation) {
+  vmState = { ...vmState, tachyonSimulation: normalizeTachyonAgentDisplayName(vmState.tachyonSimulation) };
 }
 if (!vmState.tachyonSimulation || !vmState.tachyonSimulation.agent?.activeOnChat) {
   vmState = {
@@ -4561,7 +4566,7 @@ const clients = new Map<
 
 let canBroadcastToClient = (_ws: WebSocket): boolean => false;
 function sendWs(ws: WebSocket, message: WsServerMessage): void {
-  if (ws.readyState === WebSocket.OPEN) {
+  if (ws.readyState === WebSocket.OPEN && canBroadcastToClient(ws)) {
     if (ws.bufferedAmount > 8 * 1024 * 1024) { ws.terminate(); return; }
     ws.send(JSON.stringify(message));
   }
@@ -4751,7 +4756,16 @@ async function startServer(): Promise<void> {
   canBroadcastToClient = (ws) => {
     const meta = clients.get(ws);
     return Boolean(meta && securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(meta.shieldSessionId) &&
-      (meta.shieldSessionId === 'admin-token-authorized' || securityTracker.antiEavesdropShield.isSessionLive(meta.shieldSessionId)));
+      securityTracker.antiEavesdropShield.isSessionLive(meta.shieldSessionId) && meta.shieldKeyEpoch === securityTracker.antiEavesdropShield.getKeyEpoch());
+  };
+  const disconnectStaleOperatorSockets = (code = 4403) => {
+    for (const [sock] of clients) {
+      if (canBroadcastToClient(sock)) continue;
+      securityTracker.metrics.wsUnauthorizedClosed += 1;
+      sock.close(code, 'Operator session revoked');
+      const timer = setTimeout(() => sock.terminate(), 250);
+      timer.unref();
+    }
   };
   const syncSecurityTelemetryMetrics = () => {
     const snap = securityTracker.antiEavesdropShield.getStatusSnapshot();
@@ -4762,10 +4776,6 @@ async function startServer(): Promise<void> {
   };
 
   const isAuthorizedOperatorAdminRequest = (req: express.Request): boolean => {
-    const hasConfiguredCredential = Boolean(process.env.SHADOW_ADMIN_TOKEN?.trim() || cachedAdminAuthRecord);
-    if (hasConfiguredCredential && extractAdminBearerOrHeader(req) && isAuthorizedAdminRequest(req)) {
-      return true;
-    }
     const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
     const secFetchSite =
       typeof req.headers['sec-fetch-site'] === 'string' ? req.headers['sec-fetch-site'] : '';
@@ -4787,6 +4797,7 @@ async function startServer(): Promise<void> {
     const reqUserAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'unknown';
     const verified = securityTracker.antiEavesdropShield.verifySessionToken(shieldToken, Date.now(), {
       userAgent: reqUserAgent,
+      ipKey: extractClientRateLimitKey(req),
     });
     if (!verified.valid || !verified.session) {
       if (verified.impersonationDetected) {
@@ -4923,9 +4934,7 @@ async function startServer(): Promise<void> {
         ? req.headers['x-shadow-operator']
         : undefined;
     if (operatorHeader) {
-      const opHeaderCheck = verifyAndNormalizeSoleOperator(operatorHeader, {
-        soleOperatorName: vmState.sovereignLink?.soleOperatorName,
-      });
+      const opHeaderCheck = verifyAndNormalizeSoleOperator(operatorHeader);
       if (!opHeaderCheck.allowed) {
         securityTracker.metrics.impersonationAttemptsBlocked += 1;
         securityTracker.metrics.unauthorizedConnectionsBlocked += 1;
@@ -4953,19 +4962,24 @@ async function startServer(): Promise<void> {
     const reqUa = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'unknown';
     const isMinimalHealthProbe = pathUrl === '/health' && req.method === 'GET';
     const isAuthModeProbe = pathUrl === '/security/shield/auth-mode' && req.method === 'GET';
+    const isSignedIngest = req.method === 'POST' && [
+      '/github/webhook', '/lucy/notifications/ingest', '/hyperspace/ingest',
+      '/hyperspace/ingest-reply', '/fleet/telemetry/ingest',
+    ].includes(pathUrl);
     const isFirstRunClaim =
       pathUrl === '/security/shield/claim' && req.method === 'POST' && !process.env.SHADOW_ADMIN_TOKEN?.trim() && !cachedAdminAuthRecord && !persistedAdminAuthInvalid;
     if (
       !isMinimalHealthProbe &&
       !isAuthModeProbe &&
       !isFirstRunClaim &&
-      !(pathUrl === '/security/shield/session' && req.method === 'POST' && isAuthorizedAdminRequest(req)) &&
+      !isSignedIngest &&
+      !(pathUrl === '/security/shield/session' && req.method === 'POST') &&
       (securityTracker.antiEavesdropShield.isExclusiveLockActive() || shieldTokenHeader)
     ) {
       const verified = securityTracker.antiEavesdropShield.verifySessionToken(
         shieldTokenHeader,
         Date.now(),
-        { userAgent: reqUa }
+        { userAgent: reqUa, ipKey: extractClientRateLimitKey(req) }
       );
       if (verified.impersonationDetected) {
         securityTracker.metrics.impersonationAttemptsBlocked += 1;
@@ -4979,6 +4993,7 @@ async function startServer(): Promise<void> {
         res.status(403).json({
           ok: false,
           lockedByOperator: true,
+          authRequired: true,
           reasonCode: 'IMPERSONATION',
           error: verified.reason,
         });
@@ -5000,6 +5015,7 @@ async function startServer(): Promise<void> {
         res.status(403).json({
           ok: false,
           lockedByOperator: true,
+          authRequired: true,
           error:
             'Kanał chroniony Blokadą Jednego Operatora Shadow. Obce sesje i podsłuch są zablokowane.',
         });
@@ -5089,7 +5105,7 @@ async function startServer(): Promise<void> {
       res.status(403).json({
         ok: false,
         authRequired: true,
-        error: `Operacja ${req.method} ${fullApiPath} wymaga uwierzytelnionej sesji operatora lub tokena administratora.`,
+        error: `Operacja ${req.method} ${fullApiPath} wymaga bieżącej, uwierzytelnionej sesji operatora.`,
       });
       return;
     }
@@ -6502,10 +6518,13 @@ async function startServer(): Promise<void> {
   });
 
   app.post('/api/chat/send', async (req, res) => {
-    const payload = (req.body && typeof req.body === 'object' ? req.body : {}) as ChatSendPayload;
-    const opCheck = verifyAndNormalizeSoleOperator(payload.operatorName, {
-      soleOperatorName: vmState.sovereignLink?.soleOperatorName,
-    });
+    if (!isOperatorChatPayload(req.body)) {
+      securityTracker.metrics.impersonationAttemptsBlocked += 1;
+      res.status(400).json({ ok: false, error: 'Niedozwolony format wiadomości lub metadane tożsamości.' });
+      return;
+    }
+    const payload = req.body as ChatSendPayload;
+    const opCheck = verifyAndNormalizeSoleOperator(payload.operatorName);
     if (!opCheck.allowed) {
       const clientKey = extractClientRateLimitKey(req);
       const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
@@ -6538,8 +6557,12 @@ async function startServer(): Promise<void> {
       res.status(403).json({ ok: false, error: blocked.reason, state: vmState });
       return;
     }
+    const chatSessionId = securityTracker.antiEavesdropShield.getPinnedSessionId();
+    const chatSessionCurrent = () => securityTracker.antiEavesdropShield.isSessionLive(chatSessionId) &&
+      securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(chatSessionId);
     lastUserChatActivityMs = Date.now();
     await withChatMutationLock(async () => {
+      if (!chatSessionCurrent()) { res.status(403).json({ ok: false, authRequired: true }); return; }
       const chatSubagentTracker = createChatTurnSubagentExecutors();
       const result = await processNikolaChatMessage(
         vmState,
@@ -6559,6 +6582,7 @@ async function startServer(): Promise<void> {
           kernelExecutor: serverKernelExecutor,
         }
       );
+      if (!chatSessionCurrent()) { res.status(403).json({ ok: false, authRequired: true }); return; }
       if (!result.ok) {
         const status = /ZABLOKOWANY/i.test(result.error) ? 403 : 502;
         res.status(status).json({ ok: false, error: result.error, state: vmState });
@@ -6785,7 +6809,7 @@ async function startServer(): Promise<void> {
           reason:
             liveSyncSummary ??
             (hasTachyonUpdate
-              ? 'Agent Cień · Symulacja sygnału tachionowego TX⇄RX'
+              ? 'Agent Butterfly_Effect Project · Symulacja sygnału tachionowego TX⇄RX'
               : clearHappened
                 ? 'Wyczyszczono historię czatu i bufor systemu'
                 : 'Automatyczna synchronizacja zmian z czatu'),
@@ -6819,8 +6843,7 @@ async function startServer(): Promise<void> {
   app.post('/api/chat/tachyon/simulate', async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
     const opCheck = verifyAndNormalizeSoleOperator(
-      typeof body.operatorName === 'string' ? body.operatorName : undefined,
-      { soleOperatorName: vmState.sovereignLink?.soleOperatorName }
+      typeof body.operatorName === 'string' ? body.operatorName : undefined
     );
     if (!opCheck.allowed) {
       res.status(403).json({ ok: false, blocked: true, error: opCheck.reason, state: vmState });
@@ -6835,7 +6858,7 @@ async function startServer(): Promise<void> {
     }
     const rawObjective = typeof body.objective === 'string' ? body.objective.trim().slice(0, 600) : '';
     if (!rawObjective) {
-      res.status(400).json({ ok: false, error: 'Podaj cel lub zadanie dla agenta Cień.', state: vmState });
+      res.status(400).json({ ok: false, error: 'Podaj cel lub zadanie dla agenta Butterfly_Effect Project.', state: vmState });
       return;
     }
     const rawCountdown =
@@ -6860,8 +6883,7 @@ async function startServer(): Promise<void> {
   app.post('/api/chat/tachyon/config', async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
     const opCheck = verifyAndNormalizeSoleOperator(
-      typeof body.operatorName === 'string' ? body.operatorName : undefined,
-      { soleOperatorName: vmState.sovereignLink?.soleOperatorName }
+      typeof body.operatorName === 'string' ? body.operatorName : undefined
     );
     if (!opCheck.allowed) {
       res.status(403).json({ ok: false, blocked: true, error: opCheck.reason, state: vmState });
@@ -7724,6 +7746,7 @@ async function startServer(): Promise<void> {
             typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'subagent',
           label: 'Subagent Shadow Hardening',
         });
+        disconnectStaleOperatorSockets();
         rotatedEpoch = rotated.keyEpoch;
         hwBridgeHmacSecret = crypto
           .createHash('sha256')
@@ -11744,9 +11767,7 @@ async function startServer(): Promise<void> {
     }
 
     const rawLabel = typeof body.label === 'string' && body.label.trim() ? body.label.trim() : 'Mateusz Mitek';
-    const opCheck = verifyAndNormalizeSoleOperator(rawLabel, {
-      soleOperatorName: vmState.sovereignLink?.soleOperatorName,
-    });
+    const opCheck = verifyAndNormalizeSoleOperator(rawLabel);
     if (!opCheck.allowed) {
       res.status(403).json({
         ok: false,
@@ -11764,8 +11785,9 @@ async function startServer(): Promise<void> {
     const issued = securityTracker.antiEavesdropShield.issueSession({
       label: opCheck.operatorName,
       ipKey: clientKey,
-      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'browser',
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'unknown',
     });
+    disconnectStaleOperatorSockets();
     syncSecurityTelemetryMetrics();
     res.json({
       ok: true,
@@ -11799,9 +11821,7 @@ async function startServer(): Promise<void> {
     }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const rawLabel = typeof body.label === 'string' && body.label.trim() ? body.label.trim() : 'Mateusz Mitek';
-    const opCheck = verifyAndNormalizeSoleOperator(rawLabel, {
-      soleOperatorName: vmState.sovereignLink?.soleOperatorName,
-    });
+    const opCheck = verifyAndNormalizeSoleOperator(rawLabel);
     if (!opCheck.allowed) {
       securityTracker.metrics.impersonationAttemptsBlocked += 1;
       securityTracker.metrics.unauthorizedConnectionsBlocked += 1;
@@ -11822,14 +11842,9 @@ async function startServer(): Promise<void> {
     const issued = securityTracker.antiEavesdropShield.issueSession({
       label: opCheck.operatorName,
       ipKey: clientKey,
-      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'browser',
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'unknown',
     });
-    if (securityTracker.antiEavesdropShield.isExclusiveLockActive()) {
-      securityTracker.antiEavesdropShield.setExclusiveLock(true, issued.sessionId);
-      for (const [sock, meta] of clients.entries()) {
-        if (meta.shieldSessionId !== issued.sessionId) sock.close(4403, 'Operator session renewed');
-      }
-    }
+    disconnectStaleOperatorSockets();
     syncSecurityTelemetryMetrics();
     res.setHeader('Cache-Control', 'no-store');
     res.json({
@@ -11849,45 +11864,17 @@ async function startServer(): Promise<void> {
       typeof req.headers['x-shadow-session'] === 'string'
         ? req.headers['x-shadow-session']
         : undefined;
-    const reqUa = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'browser';
+    const reqUa = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'unknown';
 
-    let actorSessionId: string | null = null;
-    let freshSession: {
-      sessionId: string;
-      token: string;
-      expiresAtMs: number;
-      keyEpoch: number;
-    } | null = null;
-
-    if (tokenHeader) {
-      const check = securityTracker.antiEavesdropShield.verifySessionToken(tokenHeader, Date.now(), {
-        userAgent: reqUa,
-      });
-      if (check.impersonationDetected) {
-        securityTracker.metrics.impersonationAttemptsBlocked += 1;
-        res.status(403).json({ ok: false, reasonCode: 'IMPERSONATION', error: check.reason });
-        return;
-      }
-      if (check.valid && check.session) {
-        actorSessionId = check.session.sessionId;
-      }
+    const check = securityTracker.antiEavesdropShield.verifySessionToken(tokenHeader, Date.now(), {
+      userAgent: reqUa,
+      ipKey: extractClientRateLimitKey(req),
+    });
+    if (!check.valid || !check.session) {
+      res.status(403).json({ ok: false, authRequired: true, error: 'Wymagana bieżąca sesja operatora.' });
+      return;
     }
-
-    if (desiredLocked && !actorSessionId) {
-      if (!isAuthorizedAdminRequest(req)) {
-        res.status(403).json({
-          ok: false,
-          error: 'Włączenie blokady bez tokena sesji wymaga tokena administratora.',
-        });
-        return;
-      }
-      freshSession = securityTracker.antiEavesdropShield.issueSession({
-        label: 'Główny Operator Blokady',
-        ipKey: extractClientRateLimitKey(req),
-        userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'browser',
-      });
-      actorSessionId = freshSession.sessionId;
-    }
+    const actorSessionId = check.session.sessionId;
 
     const result = securityTracker.antiEavesdropShield.setExclusiveLock(desiredLocked, actorSessionId);
     if (!result.ok) {
@@ -11940,7 +11927,6 @@ async function startServer(): Promise<void> {
       ok: true,
       shield: securityTracker.antiEavesdropShield.getStatusSnapshot(),
       metrics: { ...securityTracker.metrics },
-      ...(freshSession ? { session: freshSession } : {}),
     });
   });
 
@@ -11952,14 +11938,7 @@ async function startServer(): Promise<void> {
       });
       return;
     }
-    const reqUa = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'browser';
-    const rawCallerToken =
-      typeof req.headers['x-shadow-session'] === 'string' ? req.headers['x-shadow-session'] : undefined;
-    const callerSessionCheck = rawCallerToken
-      ? securityTracker.antiEavesdropShield.verifySessionToken(rawCallerToken, Date.now(), { userAgent: reqUa })
-      : null;
-    const callerSessionId = callerSessionCheck?.valid ? callerSessionCheck.session?.sessionId ?? null : null;
-
+    const reqUa = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'unknown';
     const clientKey = extractClientRateLimitKey(req);
     const rotated = securityTracker.antiEavesdropShield.rotateChannelKeys({
       ipKey: clientKey,
@@ -11977,25 +11956,8 @@ async function startServer(): Promise<void> {
       )
       .digest('hex');
 
-    // Keep the caller's socket synchronized to the new key epoch; close stale/secondary sockets so they re-authenticate
-    for (const [sock, meta] of clients.entries()) {
-      const isCallerSocket =
-        (callerSessionId && meta.shieldSessionId === callerSessionId) ||
-        meta.shieldSessionId === 'admin-token-authorized';
-      if (isCallerSocket && rotated.replacementSession) {
-        if (meta.shieldSessionId !== 'admin-token-authorized') {
-          meta.shieldSessionId = rotated.replacementSession.sessionId;
-        }
-        meta.shieldKeyEpoch = rotated.keyEpoch;
-      } else if (sock.readyState === WebSocket.OPEN) {
-        securityTracker.metrics.wsUnauthorizedClosed += 1;
-        try {
-          sock.close(4403, 'Channel key rotated');
-        } catch {
-          // Ignore closing socket errors
-        }
-      }
-    }
+    // Existing sockets never inherit replacement credentials, even when they present the old operator token.
+    disconnectStaleOperatorSockets(4404);
 
     syncSecurityTelemetryMetrics();
     const nowIso = new Date().toISOString();
@@ -13490,11 +13452,21 @@ export function injectQuery(url) {
 
   const readWsSessionToken = (req: http.IncomingMessage): string | undefined => {
     const protocols = String(req.headers['sec-websocket-protocol'] ?? '').split(',').map((p) => p.trim());
-    return protocols.find((p) => p.startsWith('shadow-token.'))?.slice('shadow-token.'.length) || undefined;
+    if (!protocols.includes('shadow-session')) return undefined;
+    const candidates = protocols.filter((p) => p.startsWith('shadow-token.'));
+    return candidates.length === 1 ? candidates[0].slice('shadow-token.'.length) : undefined;
   };
+  const verifyWsOperator = (req: http.IncomingMessage) => securityTracker.antiEavesdropShield.verifySessionToken(
+    readWsSessionToken(req), Date.now(), {
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'unknown',
+      ipKey: String(req.socket.remoteAddress || 'local').replace(/^::ffff:/, '').slice(0, 64),
+    }
+  );
+  const hasActiveWsForSession = (id: string) => [...clients].some(([socket, meta]) =>
+    socket.readyState === WebSocket.OPEN && meta.shieldSessionId === id && canBroadcastToClient(socket));
   setInterval(() => {
     for (const [socket, meta] of clients) {
-      if (!securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(meta.shieldSessionId) || (meta.shieldSessionId !== 'admin-token-authorized' && !securityTracker.antiEavesdropShield.isSessionLive(meta.shieldSessionId))) socket.close(4403, 'Session expired');
+      if (!securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(meta.shieldSessionId) || !securityTracker.antiEavesdropShield.isSessionLive(meta.shieldSessionId)) socket.close(4403, 'Session expired');
     }
     const before = vmState.doubleVpn.tunnelActive;
     refreshVerifiedNetworkState();
@@ -13533,64 +13505,18 @@ export function injectQuery(url) {
         return false;
       }
 
-      const wsUa =
-        typeof info.req.headers['user-agent'] === 'string'
-          ? info.req.headers['user-agent']
-          : 'unknown';
-      const hasAdminEnv = Boolean(process.env.SHADOW_ADMIN_TOKEN?.trim());
-      {
-        try {
-          const tokenParam = readWsSessionToken(info.req);
-          const rawAdminHeader =
-            typeof info.req.headers['x-admin-token'] === 'string'
-              ? info.req.headers['x-admin-token'].trim()
-              : '';
-          const adminTokenValid =
-            hasAdminEnv &&
-            rawAdminHeader.length > 0 &&
-            timingSafeTextEqual(rawAdminHeader, process.env.SHADOW_ADMIN_TOKEN?.trim() ?? '');
-
-          if (!adminTokenValid) {
-            const verified = securityTracker.antiEavesdropShield.verifySessionToken(
-              tokenParam,
-              Date.now(),
-              { userAgent: wsUa }
-            );
-            if (verified.impersonationDetected) {
-              securityTracker.metrics.impersonationAttemptsBlocked += 1;
-              securityTracker.metrics.wsUnauthorizedClosed += 1;
-              securityTracker.antiEavesdropShield.recordBlockedAttempt(
-                'IMPERSONATION',
-                `WebSocket Tarcza Anty-Podszywaniu: ${verified.reason}`,
-                info.origin || '',
-                String(info.req.socket?.remoteAddress || 'ws-remote')
-              );
-              return false;
-            }
-            if (
-              !verified.valid ||
-              !verified.session ||
-              (securityTracker.antiEavesdropShield.isExclusiveLockActive() &&
-                !securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(
-                  verified.session.sessionId
-                ))
-            ) {
-              securityTracker.metrics.wsUnauthorizedClosed += 1;
-              securityTracker.antiEavesdropShield.recordBlockedAttempt(
-                'WS',
-                `Odrzucono nieautoryzowane połączenie WebSocket (${verified.reason}).`,
-                info.origin || '',
-                String(info.req.socket?.remoteAddress || 'ws-remote')
-              );
-              return false;
-            }
-          }
-        } catch {
-          securityTracker.metrics.wsUnauthorizedClosed += 1;
-          return false;
-        }
+      const verified = verifyWsOperator(info.req);
+      if (!verified.valid || !verified.session || hasActiveWsForSession(verified.session.sessionId)) {
+        securityTracker.metrics.wsUnauthorizedClosed += 1;
+        if (verified.impersonationDetected) securityTracker.metrics.impersonationAttemptsBlocked += 1;
+        securityTracker.antiEavesdropShield.recordBlockedAttempt(
+          verified.impersonationDetected ? 'IMPERSONATION' : 'WS',
+          'Odrzucono nieautoryzowane lub powielone połączenie WebSocket.',
+          info.origin || '',
+          String(info.req.socket.remoteAddress || 'ws-remote')
+        );
+        return false;
       }
-
       return true;
     },
   });
@@ -13598,52 +13524,14 @@ export function injectQuery(url) {
   let operatorCounter = 0;
 
   wss.on('connection', (ws, req) => {
-    let shieldSessionId: string | null = null;
-    let shieldKeyEpoch = securityTracker.antiEavesdropShield.getKeyEpoch();
-    const wsUa = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'unknown';
-    const expectedAdmin = process.env.SHADOW_ADMIN_TOKEN?.trim();
-    const rawAdminHeader =
-      typeof req.headers['x-admin-token'] === 'string' ? req.headers['x-admin-token'].trim() : '';
-    if (expectedAdmin && rawAdminHeader && timingSafeTextEqual(rawAdminHeader, expectedAdmin)) {
-      shieldSessionId = 'admin-token-authorized';
-    }
-    try {
-      const tokenParam = readWsSessionToken(req);
-      if (tokenParam) {
-        const verified = securityTracker.antiEavesdropShield.verifySessionToken(
-          tokenParam,
-          Date.now(),
-          { userAgent: wsUa }
-        );
-        if (verified.impersonationDetected) {
-          securityTracker.metrics.impersonationAttemptsBlocked += 1;
-          securityTracker.metrics.wsUnauthorizedClosed += 1;
-          securityTracker.antiEavesdropShield.recordBlockedAttempt(
-            'IMPERSONATION',
-            `WebSocket podszycie po połączeniu: ${verified.reason}`,
-            typeof req.headers.origin === 'string' ? req.headers.origin : '',
-            String(req.socket?.remoteAddress || 'ws-remote')
-          );
-          ws.close(4403, 'Impersonation Blocked');
-          return;
-        }
-        if (verified.valid && verified.session) {
-          shieldSessionId = verified.session.sessionId;
-          shieldKeyEpoch = verified.session.keyEpoch;
-        }
-      }
-    } catch {
-      // Ignore malformed protocol header
-    }
-
-    if (
-      securityTracker.antiEavesdropShield.isExclusiveLockActive() &&
-      !securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(shieldSessionId)
-    ) {
+    const verified = verifyWsOperator(req);
+    if (!verified.valid || !verified.session || hasActiveWsForSession(verified.session.sessionId)) {
       securityTracker.metrics.wsUnauthorizedClosed += 1;
-      ws.close(4403, 'Exclusive Operator Lock Active');
+      ws.close(4403, 'Operator session rejected');
       return;
     }
+    const shieldSessionId = verified.session.sessionId;
+    const shieldKeyEpoch = verified.session.keyEpoch;
 
     operatorCounter += 1;
     const clientId = `op-${crypto.randomBytes(3).toString('hex')}`;
@@ -13705,30 +13593,9 @@ export function injectQuery(url) {
       }
 
       const msg = sanitized as WsClientMessage;
-      const requireWsMutationAuth =
-        msg.type !== 'ping' &&
-        msg.type !== 'client:hello' &&
-        msg.type !== 'telemetry:mode' &&
-        msg.type !== 'vm:pointer';
       const activeMeta = clients.get(ws);
-      const currentEpoch = securityTracker.antiEavesdropShield.getKeyEpoch();
-      const wsSessionActive =
-        Boolean(activeMeta?.shieldSessionId) &&
-        securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(activeMeta?.shieldSessionId) &&
-        (activeMeta?.shieldSessionId === 'admin-token-authorized' ||
-          (activeMeta?.shieldKeyEpoch === currentEpoch &&
-            securityTracker.antiEavesdropShield.isSessionLive(activeMeta?.shieldSessionId) &&
-            securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(activeMeta?.shieldSessionId)));
-      if (!wsSessionActive) {
+      if (!canBroadcastToClient(ws)) {
         ws.close(4403, 'Session expired or revoked');
-        return;
-      }
-      if (requireWsMutationAuth && !wsSessionActive) {
-        securityTracker.metrics.wsUnauthorizedClosed += 1;
-        sendWs(ws, {
-          type: 'error',
-          message: 'Operacja WebSocket odrzucona: wymagana aktywna sesja operatora w bieżącej epoce kluczy.',
-        });
         return;
       }
 
@@ -14067,10 +13934,13 @@ export function injectQuery(url) {
             broadcastWs({ type: 'vm:state', state: vmState });
             break;
           }
+          if (!isOperatorChatPayload(msg.payload)) {
+            securityTracker.metrics.impersonationAttemptsBlocked += 1;
+            sendWs(ws, { type: 'error', message: 'Niedozwolony format wiadomości lub metadane tożsamości.' });
+            break;
+          }
           if (msg.payload && typeof msg.payload === 'object') {
-            const wsOpCheck = verifyAndNormalizeSoleOperator(msg.payload.operatorName, {
-              soleOperatorName: vmState.sovereignLink?.soleOperatorName,
-            });
+            const wsOpCheck = verifyAndNormalizeSoleOperator(msg.payload.operatorName);
             if (!wsOpCheck.allowed) {
               securityTracker.metrics.impersonationAttemptsBlocked += 1;
               securityTracker.antiEavesdropShield.recordBlockedAttempt(
@@ -14090,6 +13960,7 @@ export function injectQuery(url) {
             lastUserChatActivityMs = Date.now();
             const wsPayload = msg.payload;
             void withChatMutationLock(async () => {
+              if (!canBroadcastToClient(ws)) return;
               const turnNow = new Date().toISOString();
               const wsChatSubagentTracker = createChatTurnSubagentExecutors();
               const res = await processNikolaChatMessage(
@@ -14111,6 +13982,7 @@ export function injectQuery(url) {
                   nowIso: turnNow,
                 }
               );
+              if (!canBroadcastToClient(ws)) return;
               if (res.ok) {
                 if (
                   !wsChatSubagentTracker.wasLinuxVmRecorded() &&

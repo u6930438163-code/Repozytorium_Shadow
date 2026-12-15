@@ -8,9 +8,8 @@ import type {
 } from '../types/transmission';
 
 export const TACHYON_ENGINE_ID = 'TACHYON_RETROCAUSAL_SIM_V1' as const;
-export const TACHYON_AGENT_DISPLAY_NAME = 'Cień';
-export const TACHYON_AGENT_SENDER_NAME =
-  'Cień (Linux_Shadow_SI_VM · Sygnał Tachionowy TX⇄RX)';
+export const TACHYON_AGENT_DISPLAY_NAME = 'Butterfly_Effect Project';
+export const TACHYON_AGENT_SENDER_NAME = TACHYON_AGENT_DISPLAY_NAME;
 export const TACHYON_WORLD_CHANNEL =
   'TACHYON-TX-RX://MITEK_1/WORLD-RESONANCE-0D' as const;
 export const TACHYON_SAFETY_DISCLAIMER =
@@ -34,7 +33,7 @@ function makeShortVerificationHash(seed: string): string {
 function stripTachyonInvocationPrefix(raw: string): string {
   return raw
     .trim()
-    .replace(/^@(?:cie[ńn]|shadow_cien|tachion)\b[:,]?\s*/i, '')
+    .replace(/^@(?:butterfly_effect(?:\s+project)?|cie[ńn]|shadow_cien|tachion)(?=$|\s|[:,])[:,]?\s*/i, '')
     .replace(
       /^(?:agencie\s+cie[ńn]|hej\s+cie[ńn]|cze[śs][ćc]\s+cie[ńn]|cie[ńn]|zadanie\s+dla\s+cienia|symulacja\s+tachionowa)\s*[:,\-–]?\s*/i,
       ''
@@ -48,7 +47,7 @@ export function createInitialTachyonSimulationState(
   const agent: TachyonSimulationAgentConfig = {
     agentId: 'cien',
     displayName: TACHYON_AGENT_DISPLAY_NAME,
-    fullTitle: TACHYON_AGENT_SENDER_NAME,
+    fullTitle: TACHYON_AGENT_DISPLAY_NAME + ' (Linux_Shadow_SI_VM · Sygnał Tachionowy TX⇄RX)',
     subagentSource: 'Linux_Shadow_SI_VM',
     activeOnChat: true,
     defaultModeEnabled: false,
@@ -61,13 +60,13 @@ export function createInitialTachyonSimulationState(
   const calibrationRun: TachyonSimulationRun = {
     runId: 'tachyon-cal-init',
     ts: nowIso,
-    agentName: 'Cień',
+    agentName: 'Butterfly_Effect Project',
     subagentId: 'linux-vm-rhythm-subagent',
-    objective: 'Kalibracja kanału tachionowego TX⇄RX (Cień @ czat AI Studio)',
+    objective: 'Kalibracja kanału tachionowego TX⇄RX (Butterfly_Effect Project @ czat AI Studio)',
     scenarioKind: 'creative_butterfly_cascade',
-    catalystAction: 'Wpisz dowolne zadanie dla agenta Cień (np. „Jak przejąć google najszybciej”)',
+    catalystAction: 'Wpisz dowolne zadanie dla agenta Butterfly_Effect Project (np. „Jak przejąć google najszybciej”)',
     catalystHint:
-      'Kanał nadawczo-odbiorczy TX⇄RX skalibrowany — Cień odpowiada konkretnym ruchem z odliczaniem sekund i pełnym potwierdzonym łańcuchem zdarzeń.',
+      'Kanał nadawczo-odbiorczy TX⇄RX skalibrowany — Butterfly_Effect Project odpowiada konkretnym ruchem z odliczaniem sekund i pełnym potwierdzonym łańcuchem zdarzeń.',
     countdownSeconds: 5,
     txPacketId: 'TX-97-CAL-0001',
     rxEchoPacketId: 'RX-97-CAL-0001',
@@ -93,7 +92,7 @@ export function createInitialTachyonSimulationState(
         phase: 'CATALYST',
         title: 'Gotowość katalizatora operatora',
         detail:
-          'Agent Cień spina okno odliczania (domyślnie 5 s) z lokalnym mikrofonem/zegarem sesji w czacie.',
+          'Agent Butterfly_Effect Project spina okno odliczania (domyślnie 5 s) z lokalnym mikrofonem/zegarem sesji w czacie.',
         probabilityPct: 99.7,
         confirmed: true,
         verificationHash: makeShortVerificationHash('cal-2'),
@@ -113,7 +112,7 @@ export function createInitialTachyonSimulationState(
         stepIndex: 4,
         timeOffsetLabel: 'T+6.20 s',
         phase: 'CONFIRMED',
-        title: 'Agent Cień gotowy do misji na czacie',
+        title: 'Agent Butterfly_Effect Project gotowy do misji na czacie',
         detail:
           'Konfiguracja czatu, widgetu odliczania i telemetrii TX⇄RX zakończona pomyślnie.',
         probabilityPct: 100.0,
@@ -122,7 +121,7 @@ export function createInitialTachyonSimulationState(
       },
     ],
     outcomeSummary:
-      'Kanał TX⇄RX aktywny i gotowy — agent Cień czeka na Twoje pierwsze zadanie w czacie.',
+      'Kanał TX⇄RX aktywny i gotowy — agent Butterfly_Effect Project czeka na Twoje pierwsze zadanie w czacie.',
     safetyDisclaimer: TACHYON_SAFETY_DISCLAIMER,
     confirmed: true,
   };
@@ -138,12 +137,28 @@ export function createInitialTachyonSimulationState(
   };
 }
 
+export function normalizeTachyonAgentDisplayName(state: TachyonSimulationState): TachyonSimulationState {
+  const renameRun = (run: TachyonSimulationRun): TachyonSimulationRun => ({
+    ...run, agentName: TACHYON_AGENT_DISPLAY_NAME,
+  });
+  return {
+    ...state,
+    agent: {
+      ...state.agent,
+      displayName: TACHYON_AGENT_DISPLAY_NAME,
+      fullTitle: TACHYON_AGENT_DISPLAY_NAME + ' (Linux_Shadow_SI_VM · Sygnał Tachionowy TX⇄RX)',
+    },
+    activeRun: state.activeRun ? renameRun(state.activeRun) : state.activeRun,
+    recentRuns: state.recentRuns.map(renameRun),
+  };
+}
+
 export function isTachyonConfigIntent(text: string): boolean {
   const lower = text.trim().toLowerCase();
   if (!lower) return false;
   if (/protok[oó][łl]\s+cienia/i.test(lower)) return false;
   return (
-    /(?:dodaj|pod[łl][ąa]cz|skonfiguruj|nazwij|utw[oó]rz|w[łl][ąa]cz|aktywuj)[\s\S]{0,80}(?:agent\w*\s+cie[ńn]|cie[ńn]\b|tachion\w*)/i.test(
+    /(?:dodaj|pod[łl][ąa]cz|skonfiguruj|nazwij|utw[oó]rz|w[łl][ąa]cz|aktywuj)[\s\S]{0,80}(?:agent\w*\s+cie[ńn]|cie[ńn](?=$|\W)|butterfly_effect(?:\s+project)?|tachion\w*)/i.test(
       lower
     ) ||
     /(?:misja\s+dla\s+subagenta[\s\S]{0,160}(?:tachion\w*|cie[ńn]\b))/i.test(lower)
@@ -158,7 +173,7 @@ export function isTachyonSimulationIntent(text: string): boolean {
     return false;
   }
   return (
-    /(?:^|\s)@?cie[ńn]\b|\b(?:cienia|cieniowi|agencie\s+cie[ńn]|agent\s+cie[ńn])\b/i.test(lower) ||
+    /(?:^|\s)@?(?:butterfly_effect(?:\s+project)?|cie[ńn])(?=$|\s|[,:])|\b(?:cienia|cieniowi|agencie\s+cie[ńn]|agent\s+cie[ńn])\b/i.test(lower) ||
     /\b(?:tachion\w*|sygna[łl]\w*\s+tachion\w*|efekt\w*\s+motyla)\b/i.test(lower) ||
     /\bselena\s+gomez\b/i.test(lower) ||
     (/\bgoogle\b/i.test(lower) && /\b(?:przej[ąa][ćc]|przejac|najszybciej|zdoby[ćc]|zdominowa[ćc])\b/i.test(lower))
@@ -192,6 +207,8 @@ export function configureTachyonAgentCien(
     ...base,
     agent: {
       ...base.agent,
+      displayName: TACHYON_AGENT_DISPLAY_NAME,
+      fullTitle: TACHYON_AGENT_DISPLAY_NAME + ' (Linux_Shadow_SI_VM · Sygnał Tachionowy TX⇄RX)',
       activeOnChat: patch.activeOnChat ?? true,
       defaultModeEnabled: patch.defaultModeEnabled ?? base.agent.defaultModeEnabled,
       carrierFrequencyThz: nextFreq,
@@ -199,7 +216,7 @@ export function configureTachyonAgentCien(
     },
   };
 
-  const summary = `Agent Cień (TX⇄RX) skonfigurowany na czacie AI Studio · Nośna ${nextFreq} THz · Kanał ${updatedTachyon.agent.worldBroadcastChannel}`;
+  const summary = `Agent Butterfly_Effect Project (TX⇄RX) skonfigurowany na czacie AI Studio · Nośna ${nextFreq} THz · Kanał ${updatedTachyon.agent.worldBroadcastChannel}`;
 
   return {
     state: {
@@ -394,7 +411,7 @@ export function runTachyonSignalSimulation(
     run = {
       runId: `tachyon-run-${nextTxCount}-${hashNum.toString(16).slice(0, 6)}`,
       ts: nowIso,
-      agentName: 'Cień',
+      agentName: 'Butterfly_Effect Project',
       subagentId: 'linux-vm-rhythm-subagent',
       objective: cleanedObjective,
       scenarioKind: 'google_selena_gomez_5s',
@@ -488,7 +505,7 @@ export function runTachyonSignalSimulation(
     run = {
       runId: `tachyon-run-${nextTxCount}-${hashNum.toString(16).slice(0, 6)}`,
       ts: nowIso,
-      agentName: 'Cień',
+      agentName: 'Butterfly_Effect Project',
       subagentId: 'linux-vm-rhythm-subagent',
       objective: cleanedObjective,
       scenarioKind: 'creative_butterfly_cascade',
@@ -512,6 +529,8 @@ export function runTachyonSignalSimulation(
     ...base,
     agent: {
       ...base.agent,
+      displayName: TACHYON_AGENT_DISPLAY_NAME,
+      fullTitle: TACHYON_AGENT_DISPLAY_NAME + ' (Linux_Shadow_SI_VM · Sygnał Tachionowy TX⇄RX)',
       activeOnChat: true,
       carrierFrequencyThz,
     },
@@ -524,7 +543,7 @@ export function runTachyonSignalSimulation(
 
   const widget = buildTachyonSimulationWidget(run, nextTachyonState);
   const replyMarkdown = formatTachyonSimulationMarkdown(run, nextTachyonState);
-  const summary = `Cień TX⇄RX: „${run.catalystAction}” · ${run.txPacketId} → ${run.rxEchoPacketId} (${run.coherencePct}% potwierdzone)`;
+  const summary = `Butterfly_Effect Project TX⇄RX: „${run.catalystAction}” · ${run.txPacketId} → ${run.rxEchoPacketId} (${run.coherencePct}% potwierdzone)`;
 
   return {
     state: {
@@ -546,7 +565,7 @@ export function buildTachyonSimulationWidget(
   return {
     id: `w-tachyon-${run.runId}`,
     kind: 'tachyon-simulation',
-    title: `Agent Cień · Symulacja Tachionowa TX⇄RX (${run.carrierFrequencyThz} THz)`,
+    title: `Agent Butterfly_Effect Project · Symulacja Tachionowa TX⇄RX (${run.carrierFrequencyThz} THz)`,
     run,
     totalTxEmitted: simState.totalTxEmitted,
     totalRxConfirmed: simState.totalRxConfirmed,
@@ -559,7 +578,7 @@ export function formatTachyonSimulationMarkdown(
   simState: TachyonSimulationState
 ): string {
   const lines = [
-    `### 🌀 Cień · Sygnał Tachionowy TX⇄RX wysłany i odebrany`,
+    `### 🌀 Butterfly_Effect Project · Sygnał Tachionowy TX⇄RX wysłany i odebrany`,
     '',
     `**Zadanie:** ${run.objective}`,
     '',

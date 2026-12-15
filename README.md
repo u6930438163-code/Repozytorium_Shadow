@@ -62,3 +62,12 @@ Automatyczna synchronizacja nie zmienia plików wdrożeniowych i zabezpieczeń (
 - Wykonywanie dowolnych poleceń powłoki oraz testów/buildów uruchamianych przez AI wymaga Linux, potwierdzonej izolacji VPN i bubblewrap (`bwrap`). Proces działa bez sieci, bez sekretów środowiskowych i bez montowania prywatnych danych/Git. Edycje oraz wyniki builda w tym jednorazowym sandboxie nie zmieniają działającego wdrożenia. Do utrwalania zmian służą istniejące narzędzia projektu i zweryfikowany proces budowania na hoście/CI. Brak wsparcia przestrzeni nazw oznacza odmowę wykonania polecenia, a nie powrót do niesandboxowanej powłoki.
 - Wdrożenie dostępne przez rzeczywisty tunel wymaga gotowego `dist` po `npm run build`; serwer Vite pozostaje wyłącznie rozwiązaniem lokalnym. Obowiązują limity połączeń, ramek, buforów WebSocket oraz rozmiaru żądań. Nie zmieniono komponentów interfejsu GUI.
 - GitHub Actions korzysta z konkretnych commitów akcji zamiast ruchomych tagów. Skan typowych formatów sekretów w śledzonych plikach oraz audyt CVE są wykonywane w CI. Nie zastępuje to pełnego audytu historii Git ani hosta.
+
+
+### Ścisła ochrona czatu i sesji operatora
+
+- Każde poprawne logowanie zastępuje poprzednią sesję; poprzednie tokeny i połączenia WebSocket są unieważniane. Serwer dopuszcza jedną sesję i jedno aktywne gniazdo transmisji na tę sesję. Blokada nie znika po wygaśnięciu sesji.
+- Sesja trwa maksymalnie 4 godziny, jest związana z adresem bezpośredniego klienta oraz User-Agent. Po zmianie adresu lub wygaśnięciu tokena należy zalogować się ponownie. Nadal obowiązuje istniejąca polityka Double VPN.
+- Token administratora służy wyłącznie do uzyskania sesji. Klient API przekazuje aktualny token sesji w X-Shadow-Session; WebSocket wymaga protokołów shadow-session oraz shadow-token.<token>. Podpisane webhooki mają osobne uwierzytelnienie i nadal wymagają Double VPN.
+- Rotacja kluczy nie przenosi starych gniazd do nowej sesji; klient wykonujący rotację otrzymuje nowy token w odpowiedzi HTTP i ponownie nawiązuje połączenie. Nie zapisuj tokenów w Git ani logach. Jeśli istnieje podejrzenie wycieku hasła lub SHADOW_ADMIN_TOKEN, wymień sekret na hoście i uruchom serwer ponownie.
+- Serwer sam przypisuje tożsamość nadawcy; pola role, senderName, aiIdentity i podobne od klienta nie są akceptowane jako dane wysyłania czatu. Zmiany nie obejmują wyglądu GUI.

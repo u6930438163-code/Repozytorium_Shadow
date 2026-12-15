@@ -6,6 +6,8 @@ import {
   applyHardenedSecurityHeaders,
   hashAdminPasscode,
   isSuspiciousProbePath,
+  isOperatorChatPayload,
+  createRuntimeSecurityTracker,
   redactSensitiveText,
   stripUnsafeObjectKeys,
   verifyAdminPasscode,
@@ -272,3 +274,42 @@ test('hashAdminPasscode and verifyAdminPasscode verify strong salted scrypt pass
   assert.equal(verifyAdminPasscode('SovereignShadow#2026', null), false);
 });
 
+
+
+test('production shield is fail-closed and revokes older logins even before lock activation', () => {
+  const shield = createRuntimeSecurityTracker().antiEavesdropShield;
+  const ctx = { ipKey: '192.0.2.1', userAgent: 'browser' };
+  assert.equal(shield.isExclusiveLockActive(), true);
+  assert.equal(shield.isSessionAllowedUnderLock(null), false);
+  const old = shield.issueSession(ctx);
+  const current = shield.issueSession(ctx);
+  assert.equal(shield.verifySessionToken(old.token, Date.now(), ctx).valid, false);
+  assert.equal(shield.isSessionLive(old.sessionId), false);
+  assert.equal(shield.getStatusSnapshot().activeSessionsCount, 1);
+  assert.equal(shield.verifySessionToken(current.token, Date.now(), ctx).valid, true);
+  assert.equal(shield.verifySessionToken(current.token).valid, false);
+  assert.equal(shield.verifySessionToken(current.token, Date.now(), { ...ctx, ipKey: '192.0.2.2' }).impersonationDetected, true);
+  assert.equal(shield.verifySessionToken(current.token, Date.now(), { ...ctx, userAgent: 'other' }).impersonationDetected, true);
+  assert.equal(shield.verifySessionToken(current.token, Date.now(), ctx).valid, true);
+  assert.equal(shield.setExclusiveLock(false, current.sessionId).ok, false);
+  shield.setShieldEnabled(false);
+  assert.equal(shield.isShieldEnabled(), true);
+  assert.equal(shield.verifySessionToken('a'.repeat(1024), Date.now(), ctx).valid, false);
+  const rotated = shield.rotateChannelKeys(ctx);
+  assert.equal(shield.verifySessionToken(current.token, Date.now(), ctx).valid, false);
+  assert.equal(shield.verifySessionToken(rotated.replacementSession!.token, Date.now(), ctx).valid, true);
+  shield.getStatusSnapshot(rotated.replacementSession!.expiresAtMs + 1);
+  assert.equal(shield.isExclusiveLockActive(), true);
+  assert.equal(shield.isSessionAllowedUnderLock(null), false);
+  assert.equal(shield.getStatusSnapshot().activeSessionsCount, 0);
+});
+
+test('operator chat does not accept forged author metadata or incorrectly typed options', () => {
+  assert.equal(isOperatorChatPayload({ text: 'Witaj', operatorName: 'Mateusz Mitek', runAsRoot: true, model: 'omega' }), true);
+  assert.equal(isOperatorChatPayload({ text: '', attachments: [] }), true);
+  for (const key of ['role', 'senderName', 'aiIdentity', 'avatarKey', 'id', 'ts', 'widgets', 'subagentMeta']) {
+    assert.equal(isOperatorChatPayload({ text: 'Witaj', [key]: 'Shadow' }), false);
+  }
+  assert.equal(isOperatorChatPayload({ text: 'Witaj', runAsRoot: 'false' }), false);
+  assert.equal(isOperatorChatPayload({ text: 'Witaj', operatorName: { name: 'Shadow' } }), false);
+});

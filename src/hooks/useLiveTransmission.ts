@@ -17,6 +17,7 @@ import {
   buildAuthenticatedWsUrl,
   buildAuthenticatedWsProtocols,
   ensureOperatorShieldSession,
+  getOperatorShieldSession,
   setOperatorShieldSession,
   shieldFetch,
 } from '../core/clientShieldSession';
@@ -710,6 +711,11 @@ export function useLiveTransmission(
       }
       setWsStatus(reconnectAttemptRef.current === 0 ? 'connecting' : 'reconnecting');
 
+      const socketSession = getOperatorShieldSession();
+      if (!socketSession) {
+        window.dispatchEvent(new Event('shadow:authentication-required'));
+        return;
+      }
       const ws = new WebSocket(buildWsUrl(), buildAuthenticatedWsProtocols());
       wsRef.current = ws;
 
@@ -980,13 +986,22 @@ export function useLiveTransmission(
         const exp = Math.min(reconnectAttemptRef.current, 5);
         const delay = ev.code === 4403 ? Math.min(30_000, 2000 * 2 ** exp) : Math.min(30_000, 1500 * 2 ** exp);
         reconnectAttemptRef.current += 1;
-        if (ev.code === 4403) {
+        if (ev.code === 4403 && getOperatorShieldSession()?.sessionId === socketSession.sessionId) {
           setOperatorShieldSession(null);
-          void ensureOperatorShieldSession('Mateusz Mitek').finally(() => {
-            if (!disposed && (typeof document === 'undefined' || !document.hidden)) {
-              reconnectTimerRef.current = window.setTimeout(connect, delay);
+          window.dispatchEvent(new Event('shadow:authentication-required'));
+          return;
+        }
+        // Rotation closes the old transport (4404); reconnect using the replacement
+        // credential delivered only to the requesting HTTP client.
+        if (ev.code === 4404) {
+          reconnectTimerRef.current = window.setTimeout(() => {
+            if (getOperatorShieldSession()?.sessionId === socketSession.sessionId) {
+              setOperatorShieldSession(null);
+              window.dispatchEvent(new Event('shadow:authentication-required'));
+              return;
             }
-          });
+            connect();
+          }, 2000);
           return;
         }
         reconnectTimerRef.current = window.setTimeout(connect, delay);

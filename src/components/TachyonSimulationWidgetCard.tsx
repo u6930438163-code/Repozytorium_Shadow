@@ -55,7 +55,7 @@ export const TachyonSimulationWidgetCard: React.FC<TachyonSimulationWidgetCardPr
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 text-xs font-mono text-cyan-300">
               <Radio className="w-3.5 h-3.5 shrink-0" />
-              <span>Agent Cień</span>
+              <span>Agent Butterfly_Effect Project</span>
               <span className="text-slate-600" aria-hidden="true">·</span>
               <span>Sygnał Tachionowy TX⇄RX</span>
               <span className="text-slate-600" aria-hidden="true">·</span>

@@ -175,6 +175,17 @@ export interface AntiEavesdropShieldSnapshot {
 export const SOLE_AUTHORIZED_OPERATOR_NAME = 'Mateusz Mitek';
 export const SOLE_BOT_IDENTITY_LABEL = 'Shadow (Linux_Shadow_SI_VM @ Mitek_1)';
 
+// Chat authorship is assigned by the server, not by arbitrary client-supplied message metadata.
+export function isOperatorChatPayload(input: unknown): boolean {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
+  const rec = input as Record<string, unknown>;
+  const fields = new Set(['text', 'attachments', 'operatorName', 'runAsRoot', 'forceTools', 'tachyonMode', 'targetAi', 'model']);
+  return Object.keys(rec).every((key) => fields.has(key)) &&
+    typeof rec.text === 'string' &&
+    ['operatorName', 'targetAi', 'model'].every((key) => rec[key] === undefined || typeof rec[key] === 'string') &&
+    ['runAsRoot', 'forceTools', 'tachyonMode'].every((key) => rec[key] === undefined || typeof rec[key] === 'boolean');
+}
+
 export const ANTI_IMPERSONATION_SPOOF_RE =
   /^(?:shadow(?:[-_\s]?si)?|linux[-_\s]?shadow[-_\s]?si(?:[-_\s]?vm)?|aegis(?:-?2)?|nikol[ae]|system|admin(?:istrator)?|root|kernel|superuser|mitek[-_\s]?1|lucy[-_\s]?\d+|orbital[-_\s]?station|ai|assistant|bot|moderator|dev(?:eloper)?|owner\s*override)$/i;
 
@@ -250,7 +261,8 @@ export class AntiEavesdropShield {
   private readonly blockedAttempts: BlockedConnectionAttempt[] = [];
   private readonly sessionTtlMs: number;
 
-  constructor(sessionTtlMs = 12 * 60 * 60 * 1000) {
+  constructor(sessionTtlMs = 12 * 60 * 60 * 1000, private readonly enforceSingleOperator = false) {
+    this.exclusiveSessionLock = enforceSingleOperator;
     this.channelSecret = crypto.randomBytes(32);
     this.sessionTtlMs = Math.max(60_000, sessionTtlMs);
   }
@@ -260,7 +272,7 @@ export class AntiEavesdropShield {
   }
 
   public setShieldEnabled(enabled: boolean): void {
-    this.shieldEnabled = enabled;
+    this.shieldEnabled = this.enforceSingleOperator || enabled;
   }
 
   public isExclusiveLockActive(): boolean {
@@ -283,7 +295,7 @@ export class AntiEavesdropShield {
     }
     if (this.pinnedSessionId && !this.sessions.has(this.pinnedSessionId)) {
       this.pinnedSessionId = null;
-      this.exclusiveSessionLock = false;
+      this.exclusiveSessionLock = this.enforceSingleOperator;
     }
   }
 
@@ -296,7 +308,7 @@ export class AntiEavesdropShield {
     const nowMs = input.nowMs ?? Date.now();
     this.pruneExpired(nowMs);
 
-    const sessionId = `shs-${crypto.randomBytes(8).toString('hex')}`;
+    const sessionId = `shs-${crypto.randomBytes(16).toString('hex')}`;
     const expiresAtMs = nowMs + this.sessionTtlMs;
     const uaHash = crypto
       .createHash('sha256')
@@ -314,6 +326,11 @@ export class AntiEavesdropShield {
       userAgentHash: uaHash,
     };
 
+    if (this.enforceSingleOperator) {
+      this.sessions.clear();
+      this.exclusiveSessionLock = true;
+      this.pinnedSessionId = sessionId;
+    }
     if (this.sessions.size >= 128) {
       const oldest = this.sessions.keys().next().value;
       if (oldest && oldest !== this.pinnedSessionId) {
@@ -342,14 +359,14 @@ export class AntiEavesdropShield {
   public verifySessionToken(
     rawToken: string | undefined | null,
     nowMs = Date.now(),
-    options?: { userAgent?: string }
+    options?: { userAgent?: string; ipKey?: string }
   ): { valid: boolean; session: OperatorShieldSession | null; reason: string; impersonationDetected?: boolean } {
     this.pruneExpired(nowMs);
-    if (!rawToken || typeof rawToken !== 'string') {
+    if (!rawToken || typeof rawToken !== 'string' || rawToken.length > 512) {
       return { valid: false, session: null, reason: 'Brak tokenu sesji operatora.' };
     }
     const dotIdx = rawToken.indexOf('.');
-    if (dotIdx <= 0) {
+    if (dotIdx <= 0 || !/^[A-Za-z0-9_-]+$/.test(rawToken.slice(0, dotIdx))) {
       return { valid: false, session: null, reason: 'Nieprawidłowy format tokenu sesji.' };
     }
     const payloadB64 = rawToken.slice(0, dotIdx);
@@ -397,6 +414,15 @@ export class AntiEavesdropShield {
       return { valid: false, session: null, reason: 'Sesja została odwołana lub wygasła.' };
     }
 
+    if (parsed.exp !== session.expiresAtMs || !this.isSessionAllowedUnderLock(session.sessionId)) {
+      return { valid: false, session: null, reason: 'Sesja nie jest aktywnym kanałem operatora.' };
+    }
+    if (this.enforceSingleOperator && (options?.ipKey === undefined || options?.userAgent === undefined)) {
+      return { valid: false, session: null, reason: 'Brak zweryfikowanego kontekstu połączenia.' };
+    }
+    if (options?.ipKey !== undefined && session.ipKey !== options.ipKey.slice(0, 64)) {
+      return { valid: false, session: null, impersonationDetected: true, reason: 'Niezgodny adres źródłowy sesji operatora.' };
+    }
     if (options?.userAgent !== undefined) {
       const providedUaHash = crypto
         .createHash('sha256')
@@ -434,6 +460,7 @@ export class AntiEavesdropShield {
     actorSessionId?: string | null
   ): { ok: boolean; exclusiveSessionLock: boolean; pinnedSessionId: string | null; error?: string } {
     if (!locked) {
+      if (this.enforceSingleOperator) return { ok: false, exclusiveSessionLock: true, pinnedSessionId: this.pinnedSessionId, error: 'Ścisła blokada jednego operatora jest obowiązkowa.' };
       this.exclusiveSessionLock = false;
       this.pinnedSessionId = null;
       return { ok: true, exclusiveSessionLock: false, pinnedSessionId: null };
@@ -448,6 +475,7 @@ export class AntiEavesdropShield {
     }
     this.exclusiveSessionLock = true;
     this.pinnedSessionId = actorSessionId;
+    for (const id of this.sessions.keys()) if (id !== actorSessionId) this.sessions.delete(id);
     return {
       ok: true,
       exclusiveSessionLock: true,
@@ -468,7 +496,7 @@ export class AntiEavesdropShield {
     this.keyEpoch += 1;
     this.sessions.clear();
     this.pinnedSessionId = null;
-    this.exclusiveSessionLock = false;
+    this.exclusiveSessionLock = this.enforceSingleOperator;
 
     let replacementSession: {
       sessionId: string;
@@ -622,7 +650,7 @@ export function createRuntimeSecurityTracker(startedAt = new Date().toISOString(
   const apiSensitiveLimiter = new SlidingWindowRateLimiter(60_000, 60);
   const apiAuthLimiter = new SlidingWindowRateLimiter(5 * 60_000, 12);
   const wsGuard = new WebSocketMessageGuard(WS_MAX_MESSAGES_PER_SEC, 1_000);
-  const antiEavesdropShield = new AntiEavesdropShield();
+  const antiEavesdropShield = new AntiEavesdropShield(4 * 60 * 60 * 1000, true);
 
   const metrics: SecurityHardeningMetrics = {
     startedAt,

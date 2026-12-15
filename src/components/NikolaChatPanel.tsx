@@ -179,8 +179,8 @@ const ALLOWED_IMAGE_MIMES = new Set([
 const MAX_UPLOAD_BYTES = 2_500_000;
 
 const QUICK_PROMPTS: Array<{ label: string; text: string; root?: boolean }> = [
-  { label: '🌀 Cień · Jak przejąć Google (5 s)', text: '@cień Jak przejąć google najszybciej' },
-  { label: '📡 Cień · Sygnał Tachionowy TX⇄RX', text: '@cień Wyślij sygnał tachionowy w świat i potwierdź ciąg zdarzeń dla naszego projektu' },
+  { label: '🌀 Butterfly_Effect Project · Jak przejąć Google (5 s)', text: '@butterfly_effect Jak przejąć google najszybciej' },
+  { label: '📡 Butterfly_Effect Project · Sygnał Tachionowy TX⇄RX', text: '@butterfly_effect Wyślij sygnał tachionowy w świat i potwierdź ciąg zdarzeń dla naszego projektu' },
   { label: '⚡ Status Linux_shadow_signal 2.0.0 · λ', text: 'Weryfikuj system Linux_shadow_signal 2.0.0 w pełnym spektrum λ (Full-Spectrum Multi-Dimensional), silnik binarno-elektryczny, autoaktualizację, Unreal Engine 5.6, QVAULT-2.0, RAID-1 oraz odblokowanie poleceń /root.' },
   { label: 'Tarcza Anty-Podszywaniu', text: 'Sprawdź stan Tarczy Anty-Podszywaniu, wiązanie nagłówka X-Shadow-Operator oraz próby podszywania.' },
   { label: 'Binarny ≡ Impuls (Alg. 97)', text: 'Połącz w całym systemie Linux_Shadow_SI_VM sygnał cyfrowy w postaci BINARNEJ (świat cyfrowy) z sygnałem cyfrowym w postaci impulsów elektrycznych (świat rzeczywisty) siecią mesh Hamachi w pełnej tożsamości Algebra 97 x = 1 do stanu 0.' },
@@ -393,7 +393,7 @@ const NikolaChatComposer: React.FC<NikolaChatComposerProps> = memo(
             runAsRoot
               ? `root@Linux_Shadow_SI_VM:${cwd}# polecenie Linux / bash...`
               : tachyonMode
-                ? 'Agent Cień (Tachion TX⇄RX) · np. Jak przejąć google najszybciej...'
+                ? 'Agent Butterfly_Effect Project (Tachion TX⇄RX) · np. Jak przejąć google najszybciej...'
                 : subagentMode
                   ? 'Subagent Linux_Shadow_SI_VM · polecenie projektu...'
                   : 'Napisz do Shadow (1:1 · Omega 97 V8)...'
@@ -1178,7 +1178,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
               <span className="text-zinc-300">Polecenia /root ODBLOKOWANE · Sfera O(0)</span>
               {' · '}
               <span className="text-cyan-200">
-                Agent Cień (TX⇄RX): {state.tachyonSimulation?.agent?.activeOnChat !== false ? 'AKTYWNY' : 'GOTOWY'}
+                Agent Butterfly_Effect Project (TX⇄RX): {state.tachyonSimulation?.agent?.activeOnChat !== false ? 'AKTYWNY' : 'GOTOWY'}
               </span>
             </p>
           </div>
@@ -1954,9 +1954,9 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
               : isAegis2 || msg.avatarKey === 'avatar_lucy_ship'
                 ? MEDIA_ASSETS.avatar_lucy_ship
                 : shadowAvatar;
-          const isCienAgent = isLinuxVm && (msg.senderName ?? '').startsWith('Cień');
-          const displaySenderName = isLinuxVm
-            ? (msg.senderName ?? '').includes('Shadow') || isCienAgent
+          const isCienAgent = !isUser && isLinuxVm && /^(?:Cień(?:$| \()|Butterfly_Effect Project(?:$| \())/.test(msg.senderName ?? '');
+          const displaySenderName = isCienAgent ? 'Butterfly_Effect Project' : isLinuxVm
+            ? (msg.senderName ?? '').includes('Shadow')
               ? msg.senderName
               : `Shadow (${msg.senderName || 'Linux_Shadow_SI_VM'})`
             : msg.senderName;
@@ -2535,7 +2535,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                   });
                 }}
                 aria-pressed={tachyonMode}
-                title="Rozmawiaj z agentem Cień — symulacja sygnału tachionowego TX⇄RX i efektu motyla"
+                title="Rozmawiaj z agentem Butterfly_Effect Project — symulacja sygnału tachionowego TX⇄RX i efektu motyla"
                 className={`inline-flex items-center gap-1.5 px-2.5 min-h-[36px] sm:min-h-0 py-1.5 rounded-lg text-xs font-mono border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   tachyonMode
                     ? 'border-cyan-400/80 bg-cyan-400/20 text-cyan-100 font-semibold'
@@ -2543,7 +2543,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                 }`}
               >
                 <Radio className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                {tachyonMode ? 'Agent Cień TX⇄RX: AKTYWNY' : 'Agent Cień TX⇄RX'}
+                {tachyonMode ? 'Agent Butterfly_Effect Project TX⇄RX: AKTYWNY' : 'Agent Butterfly_Effect Project TX⇄RX'}
               </button>
 
               <button
