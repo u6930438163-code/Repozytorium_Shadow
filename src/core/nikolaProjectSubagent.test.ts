@@ -43,6 +43,9 @@ describe('Nikola AI Studio Project Subagent Tools & Security Boundaries', () => 
       assert.equal(isAllowedWriteRelativePath('README.md'), true);
       assert.equal(isAllowedWriteRelativePath('server.ts'), false);
       assert.equal(isAllowedWriteRelativePath('package.json'), false);
+      assert.equal(isAllowedWriteRelativePath('scripts/run-double-vpn.sh', true), false);
+      assert.equal(isAllowedWriteRelativePath('src/core/doubleVpnGuard.ts', true), false);
+      assert.equal(isAllowedWriteRelativePath('data/shadow-local-git/config', true), false);
       assert.equal(isAllowedWriteRelativePath('.env'), false);
     } finally {
       fs.rmSync(ws, { recursive: true, force: true });

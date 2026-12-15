@@ -119,7 +119,7 @@ test('createInitialGithubSyncState and applyGithubConfigPatch lock exclusively t
 });
 
 test('syncGithubProjectLinuxClientBidirectional pulls, pushes with force:false, and confirms remote SHA', async () => {
-  const { syncGithubProjectLinuxClientBidirectional } = await import('./githubRaidMirrorServer.ts');
+  const { syncGithubProjectLinuxClientBidirectional, computeGitBlobSha1 } = await import('./githubRaidMirrorServer.ts');
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-project-linux-client-'));
   try {
     fs.mkdirSync(path.join(tmpRoot, 'src'), { recursive: true });
@@ -127,12 +127,17 @@ test('syncGithubProjectLinuxClientBidirectional pulls, pushes with force:false, 
     fs.writeFileSync(path.join(tmpRoot, '.env.example'), 'PORT=3000\nGITHUB_OWNER=u6930438163-code\nGITHUB_REPO=Repozytorium_Shadow\nGITHUB_BRANCH=main\n', 'utf8');
     fs.writeFileSync(path.join(tmpRoot, '.env'), 'GITHUB_TOKEN=super_secret_should_never_sync\n', 'utf8');
     fs.writeFileSync(path.join(tmpRoot, 'src', 'local.ts'), 'export const localVal = 1;\n', 'utf8');
+    fs.writeFileSync(path.join(tmpRoot, 'server.ts'), '// obsolete local server\n');
+    fs.mkdirSync(path.join(tmpRoot, 'scripts'));
+    fs.writeFileSync(path.join(tmpRoot, 'scripts', 'network-runtime.mjs'), '// obsolete local VPN\n');
+    fs.writeFileSync(path.join(tmpRoot, 'src', 'credentials-test.ts'), 'const credential = "ghp_' + 'A'.repeat(36) + '";');
 
     const requestedUrls: string[] = [];
     const uploadedTreePaths: string[] = [];
     const sentPatches: Array<{ sha?: string; force?: boolean }> = [];
     let currentRemoteSha = 'remotehash001';
     const mockRemoteFile = 'export const fromRemote = true;\n';
+    const mockRemoteSha = computeGitBlobSha1(mockRemoteFile);
     const mockFetch: typeof fetch = async (input, init) => {
       const url = String(input);
       requestedUrls.push(`${init?.method ?? 'GET'} ${url}`);
@@ -148,14 +153,15 @@ test('syncGithubProjectLinuxClientBidirectional pulls, pushes with force:false, 
       if (url.includes('/git/trees/remotehash001?recursive=1')) {
         return new Response(
           JSON.stringify({
+            sha: 'verified-tree-fixture',
             tree: [
-              { path: 'src/remote_only.ts', type: 'blob', sha: 'remoteblobsha1', size: mockRemoteFile.length },
+              { path: 'src/remote_only.ts', type: 'blob', sha: mockRemoteSha, size: mockRemoteFile.length },
             ],
           }),
           { status: 200 }
         );
       }
-      if (url.endsWith('/git/blobs/remoteblobsha1')) {
+      if (url.endsWith('/git/blobs/' + mockRemoteSha)) {
         return new Response(
           JSON.stringify({
             content: Buffer.from(mockRemoteFile, 'utf8').toString('base64'),
@@ -199,6 +205,10 @@ test('syncGithubProjectLinuxClientBidirectional pulls, pushes with force:false, 
     assert.equal(sentPatches[0]?.force, false);
     assert.ok(uploadedTreePaths.includes('.env.example'));
     assert.ok(!uploadedTreePaths.includes('.env'));
+    assert.ok(!uploadedTreePaths.includes('server.ts'));
+    assert.ok(!uploadedTreePaths.includes('package.json'));
+    assert.ok(!uploadedTreePaths.includes('scripts/network-runtime.mjs'));
+    assert.ok(!uploadedTreePaths.includes('src/credentials-test.ts'));
     assert.equal(res.state.githubSync.owner, 'u6930438163-code');
     assert.equal(res.state.githubSync.repoName, 'Repozytorium_Shadow');
     assert.equal(res.state.githubSync.syncMode, 'bidirectional');
@@ -249,6 +259,7 @@ test('checkAutomaticGithubSyncNeeded ignores timestamp-only changes and conflict
       if (url.includes(`/git/trees/head-v1?recursive=1`)) {
         return new Response(
           JSON.stringify({
+            sha: 'verified-tree-fixture',
             tree: [
               { path: 'package.json', type: 'blob', sha: pkgSha, size: pkg.length },
               { path: 'src/shared.ts', type: 'blob', sha: sharedV1Sha, size: sharedV1.length },
@@ -261,6 +272,7 @@ test('checkAutomaticGithubSyncNeeded ignores timestamp-only changes and conflict
       if (url.includes(`/git/trees/head-v2-concurrent?recursive=1`)) {
         return new Response(
           JSON.stringify({
+            sha: 'verified-tree-fixture',
             tree: [
               { path: 'package.json', type: 'blob', sha: pkgSha, size: pkg.length },
               { path: 'src/shared.ts', type: 'blob', sha: remoteSharedV2Sha, size: remoteSharedV2.length },
@@ -339,11 +351,11 @@ test('checkAutomaticGithubSyncNeeded ignores timestamp-only changes and conflict
         fetchImpl: mockFetch,
         nowIso: '2026-12-14T18:53:00.000Z',
       });
-      assert.equal(merged.ok, true);
-      assert.equal(patchAttempts, 2);
-      assert.ok(merged.conflictFiles >= 1);
-      assert.equal(merged.confirmedRemoteSha, 'commit-merged-v3');
-      assert.ok(fs.existsSync(path.join(tmpRoot, 'src', 'shared.remote-conflict-head-v2.ts')));
+      assert.equal(merged.ok, false);
+      assert.equal(patchAttempts, 1);
+      assert.match(merged.error ?? '', /Konflikt synchronizacji/);
+      assert.equal(merged.confirmedRemoteSha, null);
+      assert.ok(fs.existsSync(path.join(tmpRoot, 'data', 'github-conflicts', 'src', 'shared.remote-conflict-head-v2.ts.txt')));
       assert.equal(
         fs.readFileSync(path.join(tmpRoot, 'src', 'shared.ts'), 'utf8'),
         'export const x = 99; // local edit\n'
@@ -458,6 +470,7 @@ test('syncGithubProjectLinuxClientBidirectional skips false .remote-conflict bac
         const activeSha = computeGitBlobSha1(activeRemoteContent);
         return new Response(
           JSON.stringify({
+            sha: 'verified-tree-fixture',
             tree: [
               {
                 path: 'linux_shadow_si_vm/vm-manifest.json',
@@ -570,6 +583,7 @@ test('syncGithubProjectLinuxClientBidirectional skips identical non-tracked file
       if (url.includes('/git/trees/head-nontracked-1?recursive=1')) {
         return new Response(
           JSON.stringify({
+            sha: 'verified-tree-fixture',
             tree: [
               { path: 'package.json', type: 'blob', sha: pkgSha, size: pkgBytes.length },
               { path: 'data/earth_module_manifest.json', type: 'blob', sha: earthSha, size: earthBytes.length },
@@ -619,3 +633,31 @@ test('syncGithubProjectLinuxClientBidirectional skips identical non-tracked file
   }
 });
 
+
+test('remote tree failure or tampered blob prevents all remote writes', async () => {
+  const { syncGithubProjectLinuxClientBidirectional, computeGitBlobSha1 } = await import('./githubRaidMirrorServer.ts');
+  for (const kind of ['truncated', 'tampered'] as const) {
+    const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'shadow-git-trust-'));
+    let writes = 0;
+    try {
+      fs.mkdirSync(path.join(workspaceRoot, 'src'));
+      fs.writeFileSync(path.join(workspaceRoot, 'src', 'local.ts'), 'export const x = 1;');
+      const mockFetch: typeof fetch = async (input, init) => {
+        const url = String(input);
+        if (init?.method !== undefined && init.method !== 'GET') { writes++; return new Response('', { status: 500 }); }
+        const json = (v: unknown) => new Response(JSON.stringify(v));
+        if (url.endsWith('/user')) return json({ login: 'u6930438163-code' });
+        if (url.endsWith('/Repozytorium_Shadow')) return json({ default_branch: 'main' });
+        if (url.endsWith('/git/ref/heads/main')) return json({ object: { sha: 'head-fixture' } });
+        if (url.includes('/git/trees/')) return json({ sha: 'tree-fixture', truncated: kind === 'truncated',
+          tree: [{ path: 'src/remote.ts', type: 'blob', mode: '100644', sha: computeGitBlobSha1('good'), size: 4 }] });
+        if (url.includes('/git/blobs/')) return json({ encoding: 'base64', content: Buffer.from('evil').toString('base64') });
+        return new Response('', { status: 404 });
+      };
+      const result = await syncGithubProjectLinuxClientBidirectional(createInitialVmState(), { workspaceRoot, fetchImpl: mockFetch, tokenOverride: 'test-token' });
+      assert.equal(result.ok, false);
+      assert.equal(writes, 0);
+      assert.equal(fs.existsSync(path.join(workspaceRoot, 'src', 'remote.ts')), false);
+    } finally { fs.rmSync(workspaceRoot, { recursive: true, force: true }); }
+  }
+});

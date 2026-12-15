@@ -254,6 +254,9 @@ const IGNORED_DIRS = new Set([
   'dist',
   '.playwright-cli',
   '.aistudio',
+  'shadow-local-git',
+  'github-conflicts',
+  'encrypted_vault',
 ]);
 
 const FORBIDDEN_BASENAME_PATTERNS = [
@@ -263,6 +266,8 @@ const FORBIDDEN_BASENAME_PATTERNS = [
   /^id_rsa/i,
   /^id_ed25519/i,
   /credentials\.json$/i,
+  /^shadow-admin-auth\.json$/i,
+  /^github_last_synced_blobs\.json$/i,
   /service-account.*\.json$/i,
 ];
 
@@ -495,7 +500,8 @@ export function isAllowedWriteRelativePath(
 ): boolean {
   const clean = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
   if (!clean || clean === '.' || isForbiddenSensitivePath(clean)) return false;
-  if (PROTECTED_PACKAGE_FILES.has(clean)) return false;
+  if (PROTECTED_PACKAGE_FILES.has(clean) || clean.startsWith('scripts/') || clean.startsWith('.github/') ||
+      /^src\/core\/(?:doubleVpnGuard|networkRuntime|localFleetLockdown|securityHardening|serverSecurity|kernelRootExecutor|githubRaidMirror(?:Server)?|nikolaProjectSubagent|quantumCryptoVault|aegisSecurityAudit)(?:\.test)?\.ts$/i.test(clean)) return false;
   if (allowUnrestrictedWorkspace) {
     return true;
   }

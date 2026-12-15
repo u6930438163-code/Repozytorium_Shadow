@@ -816,7 +816,7 @@ function isAuthorizedAdminRequest(req: express.Request): boolean {
     return candidate.length > 0 && timingSafeTextEqual(candidate, expected);
   }
   if (cachedAdminAuthRecord) {
-    return candidate.length > 0 && verifyAdminPasscode(candidate, cachedAdminAuthRecord);
+    return candidate.length > 0 && candidate.length <= 256 && verifyAdminPasscode(candidate, cachedAdminAuthRecord);
   }
 
   const auth = req.header('authorization') ?? '';
@@ -4866,11 +4866,10 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    // Strict brute-force limiter on authentication / first-run claim endpoints for non-loopback callers
+    // Apply authentication throttling to all sources, including same-host callers.
     if (
       req.method === 'POST' &&
-      (pathUrl === '/security/shield/session' || pathUrl === '/security/shield/claim') &&
-      !isDirectLoopbackRequest(req.socket.remoteAddress, req.headers.host, isRequestProxied(req))
+      (pathUrl === '/security/shield/session' || pathUrl === '/security/shield/claim')
     ) {
       const authDecision = securityTracker.apiAuthLimiter.check(`auth:${clientKey}`);
       res.setHeader('RateLimit-Limit', String(authDecision.limit));
@@ -5052,7 +5051,12 @@ async function startServer(): Promise<void> {
       res: express.Response,
       next: express.NextFunction
     ) => {
-      if (err && typeof err === 'object' && 'status' in err && (err as { status?: number }).status === 400) {
+      const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: number }).status : undefined;
+      if (status === 413) {
+        res.status(413).json({ ok: false, error: 'Przekroczono dopuszczalny rozmiar danych.' });
+        return;
+      }
+      if (status === 400) {
         securityTracker.metrics.malformedJsonBlocked += 1;
         res.status(400).json({
           ok: false,
@@ -13380,7 +13384,7 @@ async function startServer(): Promise<void> {
     );
     app.use(express.static(distDir, { index: false }));
     app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api/') || req.path.startsWith('/ws/')) {
+      if (/^\/(?:api|v1|ws)(?:\/|$)/.test(req.path)) {
         next();
         return;
       }
@@ -13445,8 +13449,13 @@ export function injectQuery(url) {
     app.use(vite.middlewares);
   }
 
-  app.use('/api', (_req, res) => {
+  app.use(['/api', '/v1'], (_req, res) => {
     res.status(404).json({ ok: false, error: 'Nieznany endpoint API.' });
+  });
+  // Never expose stack traces, filesystem paths or upstream credentials in error responses.
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) { next(err); return; }
+    res.status(500).json({ ok: false, error: 'Wewnętrzny błąd serwera.' });
   });
 
   const readWsSessionToken = (req: http.IncomingMessage): string | undefined => {

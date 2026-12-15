@@ -6,6 +6,20 @@ import dgram from 'node:dgram';
 const proofDir = '/run/shadow-double-vpn';
 let paused = false;
 let installed = false;
+const outboundTcp = new Set();
+const outboundUdp = new Set();
+function disconnectOutbound() {
+  for (const socket of outboundTcp) socket.destroy();
+  for (const socket of outboundUdp) { try { socket.close(); } catch {} }
+  outboundTcp.clear();
+  outboundUdp.clear();
+}
+function track(set, socket) {
+  if (!set.has(socket)) {
+    set.add(socket);
+    socket.once('close', () => set.delete(socket));
+  }
+}
 
 export function readVpnProof() {
   try {
@@ -19,8 +33,8 @@ export function readVpnProof() {
         !file.isFile() || file.uid !== 0 || (file.mode & 0o022) || file.size > 4096) return null;
     const proof = JSON.parse(fs.readFileSync(proofDir + '/status.json', 'utf8'));
     if (proof.namespace !== ns || !Number.isSafeInteger(proof.timestamp) ||
-        Math.abs(Date.now() - proof.timestamp) > 16000 ||
-        proof.policy !== 'shadow-nested-wireguard-v1') return null;
+        Math.abs(Date.now() - proof.timestamp) > 12000 ||
+        proof.policy !== 'shadow-nested-wireguard-v2') return null;
     return proof;
   } catch { return null; }
 }
@@ -30,7 +44,10 @@ export function isDoubleVpnVerified() {
   const p = readVpnProof();
   return !paused && p?.hop1 === true && p?.hop2 === true && p?.firewall === true;
 }
-export function setNetworkPaused(value) { paused = Boolean(value); }
+export function setNetworkPaused(value) {
+  paused = Boolean(value);
+  if (paused) disconnectOutbound();
+}
 export function requireDoubleVpn() {
   if (!isDoubleVpnVerified()) throw new Error('DOUBLE_VPN_REQUIRED: brak zweryfikowanego podwójnego tunelu; połączenie odrzucone.');
 }
@@ -50,9 +67,12 @@ export function installNetworkGuard() {
     return realFetch(input, { ...init, redirect: 'error' });
   };
   const tcpConnect = net.Socket.prototype.connect;
-  net.Socket.prototype.connect = function (...args) { requireDoubleVpn(); return tcpConnect.apply(this, args); };
+  net.Socket.prototype.connect = function (...args) { requireDoubleVpn(); track(outboundTcp, this); return tcpConnect.apply(this, args); };
   for (const method of ['connect', 'send']) {
     const original = dgram.Socket.prototype[method];
-    dgram.Socket.prototype[method] = function (...args) { requireDoubleVpn(); return original.apply(this, args); };
+    dgram.Socket.prototype[method] = function (...args) { requireDoubleVpn(); track(outboundUdp, this); return original.apply(this, args); };
   }
+  setInterval(() => {
+    if ((outboundTcp.size || outboundUdp.size) && !isDoubleVpnVerified()) disconnectOutbound();
+  }, 2000).unref();
 }
