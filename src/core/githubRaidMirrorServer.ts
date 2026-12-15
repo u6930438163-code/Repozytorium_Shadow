@@ -188,7 +188,7 @@ function isForbiddenSyncPath(relativePosixPath: string): boolean {
 function isDeploymentProtectedPath(rel: string): boolean {
   return ['server.ts', 'vite.config.ts', 'package.json', 'bun.lock', 'tsconfig.json', 'index.html'].includes(rel)
     || rel.startsWith('.github/') || rel.startsWith('scripts/')
-    || /^src\/core\/(?:doubleVpnGuard|networkRuntime|localFleetLockdown|securityHardening|serverSecurity|kernelRootExecutor|githubRaidMirror(?:Server)?|nikolaProjectSubagent|quantumCryptoVault|aegisSecurityAudit)(?:\.test)?\.ts$/i.test(rel)
+    || /^src\/core\/(?:doubleVpnGuard|networkRuntime|privateRuntimeStore|webhookSecurity|isolatedProjectProcess|localFleetLockdown|securityHardening|serverSecurity|kernelRootExecutor|githubRaidMirror(?:Server)?|nikolaProjectSubagent|quantumCryptoVault|aegisSecurityAudit)(?:\.test)?\.ts$/i.test(rel)
     || /^linux_shadow_si_vm\/.*\.(?:json|conf)$/i.test(rel);
 }
 function hasCredentialMaterial(content: string): boolean {

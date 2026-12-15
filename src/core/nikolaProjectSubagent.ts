@@ -1,3 +1,4 @@
+import { prepareIsolatedProjectProcess, restrictedChildEnvironment } from './isolatedProjectProcess';
 import { execFile } from 'node:child_process';
 import { isKernelIsolationActive } from '../../scripts/network-runtime.mjs';
 import fs from 'node:fs';
@@ -501,7 +502,7 @@ export function isAllowedWriteRelativePath(
   const clean = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
   if (!clean || clean === '.' || isForbiddenSensitivePath(clean)) return false;
   if (PROTECTED_PACKAGE_FILES.has(clean) || clean.startsWith('scripts/') || clean.startsWith('.github/') ||
-      /^src\/core\/(?:doubleVpnGuard|networkRuntime|localFleetLockdown|securityHardening|serverSecurity|kernelRootExecutor|githubRaidMirror(?:Server)?|nikolaProjectSubagent|quantumCryptoVault|aegisSecurityAudit)(?:\.test)?\.ts$/i.test(clean)) return false;
+      /^src\/core\/(?:doubleVpnGuard|networkRuntime|privateRuntimeStore|webhookSecurity|isolatedProjectProcess|localFleetLockdown|securityHardening|serverSecurity|kernelRootExecutor|githubRaidMirror(?:Server)?|nikolaProjectSubagent|quantumCryptoVault|aegisSecurityAudit)(?:\.test)?\.ts$/i.test(clean)) return false;
   if (allowUnrestrictedWorkspace) {
     return true;
   }
@@ -770,9 +771,9 @@ async function runAllowlistedCommand(
     Exclude<AllowedProjectCommand, 'host_info' | 'list_endpoints'>,
     { file: string; args: string[] }
   > = {
-    typecheck: { file: 'npx', args: ['--no-install', 'tsc', '--noEmit'] },
+    typecheck: { file: 'npm', args: ['run', 'lint'] },
     lint: { file: 'npm', args: ['run', 'lint'] },
-    test: { file: 'npx', args: ['--no-install', 'tsx', '--test', 'src/core/*.test.ts'] },
+    test: { file: 'npm', args: ['run', 'test'] },
     build: { file: 'npm', args: ['run', 'build'] },
     git_status: { file: 'git', args: ['status', '--short'] },
     git_log: { file: 'git', args: ['log', '-n', '10', '--oneline'] },
@@ -780,12 +781,17 @@ async function runAllowlistedCommand(
 
   const spec = binMap[command];
   if (!isKernelIsolationActive() && !['git_status','git_log'].includes(command)) return { ok: false, exitCode: 126, stdout: '', stderr: 'Brak izolowanej przestrzeni Double VPN.', summary: 'Polecenie zablokowane przez politykę sieciową.' };
+  let isolated: ReturnType<typeof prepareIsolatedProjectProcess> | undefined;
   try {
-    const { stdout, stderr } = await execFileAsync(spec.file, spec.args, {
+    const gitCommand = command === 'git_status' || command === 'git_log';
+    if (!gitCommand) isolated = prepareIsolatedProjectProcess(workspaceRoot, workspaceRoot, spec.file, spec.args);
+    const { stdout, stderr } = await execFileAsync(isolated?.executable ?? '/usr/bin/git', isolated?.args ?? ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', ...spec.args], {
       cwd: workspaceRoot,
+      env: restrictedChildEnvironment(),
       timeout: CMD_TIMEOUT_MS,
       maxBuffer: 1024 * 1024,
       shell: false,
+      killSignal: 'SIGKILL',
     });
     const cleanOut = truncateText((stdout || '').trim(), MAX_CMD_OUTPUT_CHARS);
     const cleanErr = truncateText((stderr || '').trim(), 1500);
@@ -811,7 +817,7 @@ async function runAllowlistedCommand(
       stderr: cleanErr,
       summary: `${command}: exit ${exitCode}`,
     };
-  }
+  } finally { isolated?.cleanup(); }
 }
 
 export async function executeSubagentToolCall(
