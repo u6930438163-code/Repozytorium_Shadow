@@ -14,7 +14,13 @@ npm install
 npm run dev
 ```
 
-Serwer nasłuchuje wyłącznie na `127.0.0.1`; API i WebSocket nie są dostępne z innych urządzeń. WebSocket odrzuca połączenia z obcych źródeł.
+### Ograniczenie dostępu do wyjścia Double VPN
+
+Przed uruchomieniem w izolacji sieciowej ustaw w środowisku serwera `SHADOW_VPN_EXIT_IP` na jeden stały adres IPv4 lub IPv6 wyjścia zarezerwowanego dla operatora. Ustaw też losowy `SHADOW_ADMIN_TOKEN` w magazynie sekretów. Uruchom serwer ponownie po każdej zmianie. W trybie izolacji bez obu ustawień serwer odrzuca dostęp HTTP i WebSocket. Poza izolacją działa tylko bezpośredni dostęp lokalny przez localhost.
+
+Filtr porównuje adres bezpośredniego połączenia. Nie potwierdza liczby węzłów VPN ani nie kontroluje ruchu wychodzącego. Wymuś oba węzły na bramie VPN. Zapewnij szyfrowany transport do serwera. Nie używaj współdzielonego adresu wyjściowego ani adresu proxy.
+
+Podgląd AI Studio za pośrednikiem, zewnętrzne webhooki i sondy HTTP spoza wyjścia zostaną zablokowane. W środowisku z proxy zastosuj ograniczenie na zarządzanej bramie przed proxy i odizoluj serwer od bezpośrednich połączeń. Nie wdrażaj tego wariantu bez potwierdzenia, że serwer widzi dedykowany adres klienta.
 
 ## Testy i budowanie
 ```bash
@@ -34,7 +40,7 @@ Domyślne uruchomienie `npm start` nasłuchuje tylko na 127.0.0.1 i odrzuca zewn
 Na własnym hoście Linux (root, iproute2, wireguard-tools, nftables, util-linux) przygotuj dwa **rzeczywiste** pliki konfiguracyjne WireGuard w formacie `wg setconf` (po jednym peerze, numeryczne różne IPv4, prawa 0600, bez sekcji wg-quick). Pierwszy peer musi mieć AllowedIPs obejmujące adres drugiego, drugi peer musi mieć AllowedIPs 0.0.0.0/0. Przygotuj adresy interfejsów oraz opcjonalny DNS osiągalny przez drugi tunel. Wygeneruj silne sekrety SHADOW_ADMIN_TOKEN i VAULT_MASTER_KEY, załaduj je tylko na hoście. Użyj dedykowanego użytkownika bez sudo, dostępu do Docker/socketów hosta ani innych uprawnień administracyjnych.
 
 ```bash
-sudo --preserve-env=SHADOW_ADMIN_TOKEN,VAULT_MASTER_KEY,GITHUB_TOKEN \
+sudo --preserve-env=SHADOW_VPN_EXIT_IP,SHADOW_ADMIN_TOKEN,VAULT_MASTER_KEY,GITHUB_TOKEN \
   bash scripts/run-double-vpn.sh APP_USER /bezpieczna/sciezka/hop1.conf /bezpieczna/sciezka/hop2.conf HOP1_CIDR HOP2_CIDR DNS_IP
 ```
 
