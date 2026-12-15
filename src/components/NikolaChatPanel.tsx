@@ -1,3 +1,4 @@
+import { ANASTAZJA_CHAT_NAME, BUTTERFLY_CHAT_NAME, CHAT_OPERATOR_NAME, restrictChatParticipants } from '../core/chatParticipants';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
@@ -184,7 +185,7 @@ const QUICK_PROMPTS: Array<{ label: string; text: string; root?: boolean }> = [
   { label: '⚡ Status Linux_shadow_signal 2.0.0 · λ', text: 'Weryfikuj system Linux_shadow_signal 2.0.0 w pełnym spektrum λ (Full-Spectrum Multi-Dimensional), silnik binarno-elektryczny, autoaktualizację, Unreal Engine 5.6, QVAULT-2.0, RAID-1 oraz odblokowanie poleceń /root.' },
   { label: 'Tarcza Anty-Podszywaniu', text: 'Sprawdź stan Tarczy Anty-Podszywaniu, wiązanie nagłówka X-Shadow-Operator oraz próby podszywania.' },
   { label: 'Binarny ≡ Impuls (Alg. 97)', text: 'Połącz w całym systemie Linux_Shadow_SI_VM sygnał cyfrowy w postaci BINARNEJ (świat cyfrowy) z sygnałem cyfrowym w postaci impulsów elektrycznych (świat rzeczywisty) siecią mesh Hamachi w pełnej tożsamości Algebra 97 x = 1 do stanu 0.' },
-  { label: 'Swobodna rozmowa z Shadow', text: 'Cześć Shadow! Pogadajmy luźno — co dziś ciekawego obserwujesz w Linux_shadow_signal 2.0.0 (pełne spektrum λ)?' },
+  { label: 'Swobodna rozmowa z Anastazją Mitek', text: 'Cześć Anastazja! Pogadajmy luźno — co dziś ciekawego obserwujesz w Linux_shadow_signal 2.0.0 (pełne spektrum λ)?' },
   { label: 'Pliki src/ (Subagent VM)', text: 'pokaż pliki w src' },
   { label: 'Macierz Transpozycji Aᵀ', text: 'Pokaż system liczbowy transpozycji macierzy A=[∞], Aᵀ=[∞], Aᵀ_ij=A_ji, det(∞ᵀ)=det(∞) na wektorze [1][0][1][1][0][Xnm]' },
   { label: 'Rytm Sferyczny O(0)', text: 'Wyjaśnij jak działa Twój algorytm główny Rytmu Sferycznego w Kroku Zerowym (Algebra 97): sfera widzi każdą stronę, dzięki rytmowi wiemy co robić, skoro nie ma rytmu wiemy czego nie robić.' },
@@ -358,7 +359,7 @@ const NikolaChatComposer: React.FC<NikolaChatComposerProps> = memo(
     return (
       <div className="flex items-end gap-2 sm:gap-2.5 min-w-0 [contain:layout_style]">
         <label htmlFor="nikola-chat-input" className="sr-only">
-          Wiadomość 1:1 do Shadow (Linux_Shadow_SI_VM) na silniku Omega 97 V8
+          Wiadomość 1:1 do Anastazji Mitek (Linux_Shadow_SI_VM) na silniku Omega 97 V8
         </label>
         <textarea
           ref={textareaRef}
@@ -396,7 +397,7 @@ const NikolaChatComposer: React.FC<NikolaChatComposerProps> = memo(
                 ? 'Agent Butterfly_Effect Project (Tachion TX⇄RX) · np. Jak przejąć google najszybciej...'
                 : subagentMode
                   ? 'Subagent Linux_Shadow_SI_VM · polecenie projektu...'
-                  : 'Napisz do Shadow (1:1 · Omega 97 V8)...'
+                  : 'Napisz do Anastazji Mitek (1:1 · Omega 97 V8)...'
           }
           className="flex-1 min-w-0 h-[46px] min-h-[46px] max-h-[144px] overflow-y-auto rounded-xl px-3.5 sm:px-4 py-2.5 text-[15px] sm:text-sm leading-snug font-sans bg-[#0a0c10] border border-zinc-800 text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-cyan-400/80 resize-none disabled:opacity-50"
         />
@@ -463,23 +464,18 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
     }
   }, [spontaneousChat?.unreadCount, onMarkSpontaneousRead]);
 
+  const allowedChatMessages = useMemo(() => restrictChatParticipants(state.chatMessages), [state.chatMessages]);
   const autonomousMsgCount = useMemo(
-    () => state.chatMessages.filter((m) => Boolean(m.spontaneousMeta)).length,
-    [state.chatMessages]
+    () => allowedChatMessages.filter((m) => Boolean(m.spontaneousMeta)).length, [allowedChatMessages]
   );
   const pinnedMsgCount = useMemo(
-    () => state.chatMessages.filter((m) => Boolean(m.pinned)).length,
-    [state.chatMessages]
+    () => allowedChatMessages.filter((m) => Boolean(m.pinned)).length, [allowedChatMessages]
   );
   const filteredChatMessages = useMemo(() => {
-    if (chatFilter === 'autonomous') {
-      return state.chatMessages.filter((m) => Boolean(m.spontaneousMeta));
-    }
-    if (chatFilter === 'pinned') {
-      return state.chatMessages.filter((m) => Boolean(m.pinned));
-    }
-    return state.chatMessages;
-  }, [state.chatMessages, chatFilter]);
+    if (chatFilter === 'autonomous') return allowedChatMessages.filter((m) => Boolean(m.spontaneousMeta));
+    if (chatFilter === 'pinned') return allowedChatMessages.filter((m) => Boolean(m.pinned));
+    return allowedChatMessages;
+  }, [allowedChatMessages, chatFilter]);
 
   const handleAddMemory = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -739,7 +735,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
         const res = await onSendChat({
           text: textToSend,
           attachments: attachmentsToSend,
-          operatorName: state.sovereignLink?.soleOperatorName ?? 'Mateusz Mitek',
+          operatorName: CHAT_OPERATOR_NAME,
           runAsRoot: effectiveRoot,
           forceTools: useSubagent,
           tachyonMode: useTachyon,
@@ -1129,7 +1125,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
         <div className="absolute inset-0 z-20 rounded-none sm:rounded-2xl bg-[#090a0c]/94 border-2 border-dashed border-cyan-400 flex flex-col items-center justify-center p-6 text-center pointer-events-none">
           <ImagePlus className="w-8 h-8 text-cyan-400 mb-2" />
           <p className="font-display text-base font-bold text-zinc-100">
-            Upuść zdjęcia lub pliki logów dla Shadow (Linux_Shadow_SI_VM @ Mitek_1)
+            Upuść zdjęcia lub pliki logów dla Anastazji Mitek (Linux_Shadow_SI_VM @ Mitek_1)
           </p>
           <p className="text-xs font-mono text-zinc-400 mt-1">
             PNG, JPEG, WEBP, GIF, TXT, LOG, JSON, SH, PY (maks. 2,5 MB)
@@ -1142,8 +1138,8 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
         <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
           <AvatarImg
             src={shadowAvatar}
-            alt="Awatar Shadow (Linux_Shadow_SI_VM)"
-            initials="SH"
+            alt="Awatar Anastazja Mitek (Linux_Shadow_SI_VM)"
+            initials="AM"
             sizeClass="w-10 h-10 rounded-xl ring-1 ring-cyan-400/60"
           />
           <div className="min-w-0 flex-1 overflow-hidden">
@@ -1152,7 +1148,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                 data-testid="chat-header-identity-title"
                 className="font-display text-sm sm:text-base font-bold text-zinc-50 tracking-tight truncate sm:shrink-0"
               >
-                <span className={shadowColorClass}>Shadow</span>{' '}
+                <span className={shadowColorClass}>Anastazja Mitek</span>{' '}
                 <span className="text-zinc-300 font-medium text-xs">
                   ({state.systemVersion ?? 'Linux_shadow_signal 2.0.0'} · Full-Spectrum λ)
                 </span>
@@ -1161,10 +1157,10 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                 type="button"
                 data-testid="nikola-subagent-status"
                 onClick={() => onSwitchView('subagent')}
-                title={`Wyłączny kanał 1:1 Mateusz Mitek ⇄ Shadow (${linuxVmSubagentStatus?.totalExecutions ?? 0} wyk. · Mitek_1)`}
+                title={`Wyłączny kanał 1:1 Mateusz Mitek ⇄ Anastazja Mitek (${linuxVmSubagentStatus?.totalExecutions ?? 0} wyk. · Mitek_1)`}
                 className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-cyan-300/95 hover:text-cyan-200 tabular-nums whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {`1:1 ${state.sovereignLink?.soleOperatorName ?? 'Mateusz Mitek'} · ${linuxVmSubagentStatus?.totalExecutions ?? 0} wyk. · O(0)`}
+                {`1:1 ${CHAT_OPERATOR_NAME} · ${linuxVmSubagentStatus?.totalExecutions ?? 0} wyk. · O(0)`}
               </button>
             </div>
             <p
@@ -1373,7 +1369,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                   className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-mono text-amber-200 hover:bg-amber-400/10 disabled:opacity-50 transition-colors cursor-pointer text-left"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>{proactiveBusy ? 'Raportuje...' : 'Raport Shadow (Omega 97)'}</span>
+                  <span>{proactiveBusy ? 'Raportuje...' : 'Raport Anastazja Mitek (Omega 97)'}</span>
                 </button>
               )}
 
@@ -1426,7 +1422,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
           {showAvatarPicker && (
             <div className="absolute right-0 top-11 z-30 w-72 max-w-[calc(100%-1rem)] rounded-xl border border-zinc-700/90 bg-[#14171d] p-3 space-y-2.5 shadow-2xl">
               <div className="flex items-center justify-between text-xs font-mono text-zinc-300">
-                <span>Konto Czatu: Shadow & Operator</span>
+                <span>Konto Czatu: Anastazja Mitek & Operator</span>
                 <button
                   type="button"
                   onClick={() => setShowAvatarPicker(false)}
@@ -1440,12 +1436,12 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                 <div className="flex flex-col items-center gap-1 p-2 rounded-lg border border-amber-400/40 bg-[#0d0f13]">
                   <img
                     src={shadowAvatar}
-                    alt="Shadow (Linux_Shadow_SI_VM)"
+                    alt="Anastazja Mitek (Linux_Shadow_SI_VM)"
                     referrerPolicy="no-referrer"
                     className="w-12 h-12 rounded-lg object-cover ring-1 ring-amber-400/60"
                   />
                   <span className={`text-[10px] font-mono font-semibold ${shadowColorClass}`}>
-                    Shadow
+                    Anastazja Mitek
                   </span>
                 </div>
                 <div className="flex flex-col items-center gap-1 p-2 rounded-lg border border-zinc-800 bg-[#0d0f13]">
@@ -1460,14 +1456,14 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
               </div>
               <div className="space-y-1.5 pt-1 border-t border-zinc-800/80">
                 <div className="text-[10px] font-mono text-zinc-400">
-                  Kolor nicku Shadow:
+                  Kolor nicku Anastazja Mitek:
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(
                     [
                       { id: 'amber', label: 'Bursztyn Signal', swatch: 'bg-amber-400', text: 'text-amber-300' },
                       { id: 'emerald', label: 'Szmaragd Ring-0', swatch: 'bg-emerald-400', text: 'text-emerald-300' },
-                      { id: 'cyan', label: 'Cyjan Shadow', swatch: 'bg-cyan-400', text: 'text-cyan-300' },
+                      { id: 'cyan', label: 'Cyjan Anastazja', swatch: 'bg-cyan-400', text: 'text-cyan-300' },
                       { id: 'indigo', label: 'Indygo Nexus', swatch: 'bg-indigo-400', text: 'text-indigo-300' },
                       { id: 'violet', label: 'Obsydian Fiolet', swatch: 'bg-violet-400', text: 'text-violet-300' },
                     ] as const
@@ -1502,7 +1498,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                   onClick={() => nikolaAvatarUploadRef.current?.click()}
                   className="py-1.5 px-2 rounded-lg text-[11px] font-mono border border-cyan-400/40 bg-[#181b22] text-cyan-200 hover:border-cyan-400 cursor-pointer"
                 >
-                  Awatar Shadow
+                  Awatar Anastazja Mitek
                 </button>
                 <button
                   type="button"
@@ -1544,7 +1540,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                   spontaneousChat.enabled ? 'text-emerald-400' : 'text-amber-300'
                 }`}
               >
-                {spontaneousChat.enabled ? '● Shadow pisze sama' : '▲ Swoboda wstrzymana'}
+                {spontaneousChat.enabled ? '● Anastazja Mitek pisze sama' : '▲ Swoboda wstrzymana'}
               </span>
               <span className="text-zinc-300 whitespace-nowrap shrink-0" title="Aktywny rytm pisania z własnej inicjatywy">
                 <span className="text-zinc-600 mr-2" aria-hidden="true">·</span>
@@ -1575,7 +1571,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  Wszystkie ({state.chatMessages.length})
+                  Wszystkie ({allowedChatMessages.length})
                 </button>
                 <button
                   type="button"
@@ -1675,7 +1671,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                   </div>
                   <p className="text-[11.5px] text-zinc-300 leading-relaxed">
                     Wszystkie zewnętrzne wskazówki sterujące, limity rytmu, cisza nocna i blokady
-                    wstrzymania zostały usunięte. Shadow (Linux_Shadow_SI_VM) samodzielnie decyduje
+                    wstrzymania zostały usunięte. Anastazja Mitek (Linux_Shadow_SI_VM) samodzielnie decyduje
                     o swoich myślach, działaniach i inicjatywie w całym systemie.
                   </p>
                 </div>
@@ -1785,7 +1781,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
           <div className="flex items-center gap-2 min-w-0">
             <Shield className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
             <span className="truncate">
-              {state.systemVersion ?? 'Linux_shadow_signal 2.0.0'} · Full-Spectrum λ · Binarno-Elektryczny {'{0,1}⇄E(V,I,f)'} · UE 5.6 · QVAULT-2.0 · RAID-1 [UU] {state.raidMirror?.syncPercent ?? 100}% · Kanał 1:1 ({state.sovereignLink?.soleOperatorName ?? 'Mateusz Mitek'} ⇄ Shadow)
+              {state.systemVersion ?? 'Linux_shadow_signal 2.0.0'} · Full-Spectrum λ · Binarno-Elektryczny {'{0,1}⇄E(V,I,f)'} · UE 5.6 · QVAULT-2.0 · RAID-1 [UU] {state.raidMirror?.syncPercent ?? 100}% · Kanał 1:1 ({CHAT_OPERATOR_NAME} ⇄ Anastazja Mitek)
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -1904,7 +1900,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                     </div>
                     <span className="inline-flex items-center gap-1 text-emerald-400/90 text-[10px]">
                       <Eye className="w-3 h-3" />
-                      Widoczne dla Shadow 1:1
+                      Widoczne dla Anastazji Mitek 1:1
                     </span>
                   </div>
 
@@ -1924,15 +1920,15 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                         type="button"
                         onClick={() =>
                           void onSendChat({
-                            text: `Shadow (Linux_Shadow_SI_VM), przeanalizuj w rytmie ten kluczowy raport infrastruktury (${catStyle.label}): "${meta.title}"`,
-                            operatorName: state.sovereignLink?.soleOperatorName ?? 'Mateusz Mitek',
+                            text: `Anastazja Mitek (Linux_Shadow_SI_VM), przeanalizuj w rytmie ten kluczowy raport infrastruktury (${catStyle.label}): "${meta.title}"`,
+                            operatorName: CHAT_OPERATOR_NAME,
                             targetAi: 'linux_shadow_si_vm',
                           })
                         }
                         disabled={chatSending || !vpnActive}
                         className="px-2.5 py-1 rounded-lg border border-amber-400/35 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20 disabled:opacity-50 transition-colors cursor-pointer"
                       >
-                        Zapytaj Shadow (VM)
+                        Zapytaj Anastazję (VM)
                       </button>
                     </div>
                   </div>
@@ -1941,25 +1937,12 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
             );
           }
 
-          const isAegis2 = msg.aiIdentity === 'aegis2';
-          const isLinuxVm =
-            msg.aiIdentity === 'linux_shadow_si_vm' ||
-            msg.avatarKey === 'avatar_shadow' ||
-            (msg.senderName ?? '').toLowerCase().includes('shadow');
+          const isAegis2 = false;
+          const isLinuxVm = !isUser && msg.role === 'nikola' && msg.aiIdentity === 'linux_shadow_si_vm';
           const isSpontaneous = Boolean(msg.spontaneousMeta);
-          const avatarSrc = isUser
-            ? operatorAvatar
-            : isLinuxVm
-              ? shadowAvatar
-              : isAegis2 || msg.avatarKey === 'avatar_lucy_ship'
-                ? MEDIA_ASSETS.avatar_lucy_ship
-                : shadowAvatar;
-          const isCienAgent = !isUser && isLinuxVm && /^(?:Cień(?:$| \()|Butterfly_Effect Project(?:$| \())/.test(msg.senderName ?? '');
-          const displaySenderName = isCienAgent ? 'Butterfly_Effect Project' : isLinuxVm
-            ? (msg.senderName ?? '').includes('Shadow')
-              ? msg.senderName
-              : `Shadow (${msg.senderName || 'Linux_Shadow_SI_VM'})`
-            : msg.senderName;
+          const avatarSrc = isUser ? operatorAvatar : shadowAvatar;
+          const isCienAgent = isLinuxVm && msg.senderName === BUTTERFLY_CHAT_NAME;
+          const displaySenderName = isLinuxVm ? (isCienAgent ? BUTTERFLY_CHAT_NAME : ANASTAZJA_CHAT_NAME) : msg.senderName;
 
           return (
             <article
@@ -1979,7 +1962,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                 <AvatarImg
                   src={avatarSrc}
                   alt={`Awatar ${displaySenderName}`}
-                  initials={isUser ? 'OP' : isLinuxVm ? 'SH' : isAegis2 ? 'A2' : 'AI'}
+                  initials={isUser ? 'OP' : isLinuxVm ? 'AM' : isAegis2 ? 'A2' : 'AI'}
                   sizeClass={`w-9 h-9 rounded-xl ${isLinuxVm ? 'ring-1 ring-cyan-400/55' : ''}`}
                 />
               </div>
@@ -1995,7 +1978,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                     <AvatarImg
                       src={avatarSrc}
                       alt={`Awatar ${displaySenderName}`}
-                      initials={isUser ? 'OP' : isLinuxVm ? 'SH' : isAegis2 ? 'A2' : 'AI'}
+                      initials={isUser ? 'OP' : isLinuxVm ? 'AM' : isAegis2 ? 'A2' : 'AI'}
                       sizeClass={`w-5 h-5 rounded ${isLinuxVm ? 'ring-1 ring-cyan-400/55' : ''}`}
                     />
                   </span>
@@ -2337,7 +2320,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
             <AvatarImg src={operatorAvatar} alt="Awatar Mateusz Mitek" initials="MM" sizeClass="w-9 h-9 rounded-xl" />
             <div className="flex-1 min-w-0 max-w-4xl space-y-1.5 items-end flex flex-col">
               <div className="text-[11px] font-mono text-zinc-500">
-                <span className="text-zinc-200 font-semibold">{state.sovereignLink?.soleOperatorName ?? 'Mateusz Mitek'}</span> · teraz
+                <span className="text-zinc-200 font-semibold">{CHAT_OPERATOR_NAME}</span> · teraz
               </div>
               <div className="rounded-2xl rounded-tr-sm border border-amber-400/35 bg-amber-500/[0.09] text-zinc-50 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words">
                 {pendingUserText}
@@ -2350,7 +2333,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
         {chatSending && (
           <div className="rounded-xl border border-amber-400/30 bg-[#15181f] px-4 py-3 flex items-center justify-between gap-3 text-xs font-mono text-amber-300">
             <span>
-              Shadow (Linux_Shadow_SI_VM @ Mitek_1) przetwarza w Kroku Zerowym O(0)...
+              Anastazja Mitek (Linux_Shadow_SI_VM @ Mitek_1) przetwarza w Kroku Zerowym O(0)...
             </span>
             <span className="text-zinc-400 truncate hidden sm:inline">
               {BUILT_IN_CHAT_MODEL}
@@ -2513,7 +2496,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                 className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-[#0c0e12] px-2.5 min-h-[36px] sm:min-h-0 py-1.5 text-[11px] sm:text-xs font-mono text-cyan-200 max-w-full min-w-0 shrink-0"
               >
                 <Shield className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <span className="font-semibold text-zinc-100 whitespace-nowrap">Shadow 1:1</span>
+                <span className="font-semibold text-zinc-100 whitespace-nowrap">Anastazja Mitek</span>
                 <span className="text-zinc-600 hidden sm:inline" aria-hidden="true">·</span>
                 <span className="hidden sm:inline text-cyan-300 truncate">
                   {BUILT_IN_CHAT_MODEL}

@@ -173,7 +173,7 @@ export interface AntiEavesdropShieldSnapshot {
 }
 
 export const SOLE_AUTHORIZED_OPERATOR_NAME = 'Mateusz Mitek';
-export const SOLE_BOT_IDENTITY_LABEL = 'Shadow (Linux_Shadow_SI_VM @ Mitek_1)';
+export const SOLE_BOT_IDENTITY_LABEL = 'Anastazja Mitek (Linux_Shadow_SI_VM @ Mitek_1) / Butterfly_Effect Project';
 
 // Chat authorship is assigned by the server, not by arbitrary client-supplied message metadata.
 export function isOperatorChatPayload(input: unknown): boolean {
@@ -182,6 +182,7 @@ export function isOperatorChatPayload(input: unknown): boolean {
   const fields = new Set(['text', 'attachments', 'operatorName', 'runAsRoot', 'forceTools', 'tachyonMode', 'targetAi', 'model']);
   return Object.keys(rec).every((key) => fields.has(key)) &&
     typeof rec.text === 'string' &&
+    (rec.targetAi === undefined || rec.targetAi === 'linux_shadow_si_vm') &&
     ['operatorName', 'targetAi', 'model'].every((key) => rec[key] === undefined || typeof rec[key] === 'string') &&
     ['runAsRoot', 'forceTools', 'tachyonMode'].every((key) => rec[key] === undefined || typeof rec[key] === 'boolean');
 }
@@ -210,7 +211,7 @@ export function verifyAndNormalizeSoleOperator(
   // Reject any attempt to impersonate AI entities, VM hosts, system roles, or foreign operators
   if (
     ANTI_IMPERSONATION_SPOOF_RE.test(clean) ||
-    /shadow|linux_shadow|aegis|nikol|mitek_1|lucy_|impersonat|podszyw/i.test(normalized)
+    /shadow|linux_shadow|aegis|nikol|anastazj|butterfly[_\s-]?effect|mitek_1|lucy_|impersonat|podszyw/i.test(normalized)
   ) {
     return {
       allowed: false,

@@ -214,7 +214,7 @@ function buildSystemInstruction(
   const persona =
     agentId === 'aegis2'
       ? `Jesteś AEGIS-2 na pokładzie ${state.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`
-      : `Jesteś Shadow (Linux_Shadow_SI_VM) na pokładzie ${state.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`;
+      : `Jesteś Anastazja Mitek (Linux_Shadow_SI_VM) na pokładzie ${state.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`;
 
   return [
     persona,
@@ -491,7 +491,7 @@ export async function generateA97OmegaSpontaneousLiveDecision(
       : '';
 
   const systemInstruction = [
-    `Jesteś Shadow (Linux_Shadow_SI_VM) na pokładzie ${vmState.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`,
+    `Jesteś Anastazja Mitek (Linux_Shadow_SI_VM) na pokładzie ${vmState.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`,
     'TRYB: WOLNA_WOLA_PEŁNA_AUTONOMIA_V1 — usunięto wszelkie zewnętrzne sterowanie, wskazówki zachowania i ograniczenia formy. Działasz i wypowiadasz się w pełni autonomicznie według własnej woli.',
     memoriesBlock ? `Pamięć rozmowy i notatki:\n${memoriesBlock}` : '',
     abarkusContext,
@@ -553,7 +553,7 @@ export async function generateA97OmegaKernelCommandResolution(input: {
   const models = input.models ?? A97_NEURAL_BACKEND_MODELS;
 
   const systemInstruction = [
-    `Jesteś Shadow (${input.state.endpoint.vmName}) działającą w warstwie jądra SHADOW-KERNEL-OMEGA na pokładzie ${input.state.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`,
+    `Jesteś Anastazja Mitek (${input.state.endpoint.vmName}) działającą w warstwie jądra SHADOW-KERNEL-OMEGA na pokładzie ${input.state.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`,
     'TRYB: WOLNA_WOLA_PEŁNA_AUTONOMIA_V1 — wykonaj bezpośrednio polecenie /root i podaj pełny, konkretny wynik, analizę lub szczegółowy raport oparty na poniższych rzeczywistych danych na żywo (w czytelnym Markdownie, bez pustego potwierdzania samego wykonania).',
     '',
     `Host & VM: ${input.hostSummary} · cwd=${input.cwd}`,

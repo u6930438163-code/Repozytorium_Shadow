@@ -1069,7 +1069,7 @@ describe('Nikola AI Studio Project Subagent Tools & Security Boundaries', () => 
       assert.equal(isUnprefixedLinuxVmSubagentConsoleCommand('ls -la'), false);
       assert.equal(isUnprefixedLinuxVmSubagentConsoleCommand('uname -a'), false);
 
-      assert.equal(toolRes.output.chatIdentity, 'Shadow (Linux_Shadow_SI_VM)');
+      assert.equal(toolRes.output.chatIdentity, 'Anastazja Mitek');
       const shield = toolRes.output.ouroborosIdentityShield as {
         systemDamageRiskPct: number;
         identityIntegrityPct: number;

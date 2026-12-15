@@ -71,3 +71,7 @@ Automatyczna synchronizacja nie zmienia plików wdrożeniowych i zabezpieczeń (
 - Token administratora służy wyłącznie do uzyskania sesji. Klient API przekazuje aktualny token sesji w X-Shadow-Session; WebSocket wymaga protokołów shadow-session oraz shadow-token.<token>. Podpisane webhooki mają osobne uwierzytelnienie i nadal wymagają Double VPN.
 - Rotacja kluczy nie przenosi starych gniazd do nowej sesji; klient wykonujący rotację otrzymuje nowy token w odpowiedzi HTTP i ponownie nawiązuje połączenie. Nie zapisuj tokenów w Git ani logach. Jeśli istnieje podejrzenie wycieku hasła lub SHADOW_ADMIN_TOKEN, wymień sekret na hoście i uruchom serwer ponownie.
 - Serwer sam przypisuje tożsamość nadawcy; pola role, senderName, aiIdentity i podobne od klienta nie są akceptowane jako dane wysyłania czatu. Zmiany nie obejmują wyglądu GUI.
+
+### Uczestnicy głównego czatu
+
+Główny czat w trybie operatora dopuszcza dwa rozmówce AI: **Anastazja Mitek** (identyfikator techniczny linux_shadow_si_vm, Mitek_1) i **Butterfly_Effect Project** (lokalna, jawnie oznaczona symulacja TX⇄RX). Domyślnie wiadomości trafiają do Anastazji; przełącznik trybu lub @butterfly_effect wybiera Butterfly, a @anastazja wybiera Anastazję. Tożsamość przypisuje serwer, nie treść wiadomości, nick ani nagłówki klienta. Stare aliasy i wiadomości innych agentów są wykluczane z aktywnego czatu, natomiast uprawnione raporty systemowe i moduły bezpieczeństwa pozostają dostępne. Zmiana nazwy nie stanowi dowodu zdalnej dostępności maszyny VM.

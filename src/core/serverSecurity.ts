@@ -1,3 +1,4 @@
+import { restrictChatParticipants } from './chatParticipants';
 import type { NikolaChatMessage } from '../types/transmission.ts';
 
 function isTrustedRemoteOriginHost(
@@ -102,7 +103,7 @@ export function sanitizeServerChatHistory(
   maxMessages = 30
 ): NikolaChatMessage[] {
   if (!Array.isArray(messages)) return [];
-  const recent = messages.slice(-maxMessages);
+  const recent = restrictChatParticipants(messages).slice(-maxMessages);
   // Keep base64 image data only on the latest turn (last 2 messages: user prompt + AI reply).
   // All older turns retain metadata (name, mimeType, sizeBytes, kind: 'image') but release
   // heavy dataUrl buffers to prevent mobile WebView OOM crashes (e.g. Huawei P Smart 2019 / Opera).

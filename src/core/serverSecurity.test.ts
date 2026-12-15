@@ -313,3 +313,35 @@ test('operator chat does not accept forged author metadata or incorrectly typed 
   assert.equal(isOperatorChatPayload({ text: 'Witaj', runAsRoot: 'false' }), false);
   assert.equal(isOperatorChatPayload({ text: 'Witaj', operatorName: { name: 'Shadow' } }), false);
 });
+
+
+test('main chat permits only the two server-assigned AI identities and preserves operator/system events', async () => {
+  const { normalizeChatParticipant, restrictChatParticipants, ANASTAZJA_CHAT_NAME, BUTTERFLY_CHAT_NAME, isExplicitButterflyInvocation, isExplicitAnastazjaInvocation, isAllowedConsoleChatAlias } = await import('./chatParticipants');
+  const vm: NikolaChatMessage = {
+    id: 'legacy-vm', role: 'nikola', aiIdentity: 'linux_shadow_si_vm', senderName: 'Shadow (Linux_Shadow_SI_VM)',
+    avatarKey: 'avatar_shadow', ts: '2026-12-15T12:00:00Z', content: 'Witaj', attachments: [], widgets: [],
+  };
+  assert.equal(normalizeChatParticipant(vm)?.senderName, ANASTAZJA_CHAT_NAME);
+  assert.equal(normalizeChatParticipant({ ...vm, senderName: BUTTERFLY_CHAT_NAME }), null);
+  assert.equal(normalizeChatParticipant({ ...vm, senderName: 'Napastnik (Linux_Shadow_SI_VM · Ring-0)' }), null);
+  assert.equal(normalizeChatParticipant({ ...vm, senderName: ANASTAZJA_CHAT_NAME, aiIdentity: 'aegis2' }), null);
+  assert.equal(normalizeChatParticipant({ ...vm, senderName: BUTTERFLY_CHAT_NAME, aiIdentity: 'nikola' }), null);
+  assert.equal(normalizeChatParticipant({ ...vm, aiIdentity: undefined }), null);
+  const butterfly = { ...vm, senderName: 'Cień', widgets: [{ kind: 'tachyon-simulation' }] } as NikolaChatMessage;
+  butterfly.vllmMeta = { nodeId: 'orbital_station', nodeLabel: 'Tachyon', model: 'omega', mcpTool: 'tachyon_signal_tx_rx.sim', latencyMs: 1, usedFallback: false, executionMode: 'hybrid-bridge' };
+  assert.equal(normalizeChatParticipant(butterfly)?.senderName, BUTTERFLY_CHAT_NAME);
+  assert.equal(restrictChatParticipants([vm, butterfly, { ...vm, aiIdentity: 'aegis2' }]).length, 2);
+  assert.equal(normalizeChatParticipant({ ...vm, role: 'user', senderName: 'Mateusz Mitek' })?.senderName, 'Mateusz Mitek');
+  assert.equal(isExplicitButterflyInvocation('@butterfly_effect Zrób symulację'), true);
+  assert.equal(isExplicitButterflyInvocation('Omów efekt motyla'), false);
+  assert.equal(isExplicitAnastazjaInvocation('@anastazja Mitek: test'), true);
+  assert.equal(isAllowedConsoleChatAlias('Anastazja Mitek'), true);
+  assert.equal(isAllowedConsoleChatAlias('Butterfly_Effect Project'), false);
+  assert.equal(isAllowedConsoleChatAlias('Another AI'), false);
+  assert.equal(normalizeChatParticipant({ ...vm, role: 'user', senderName: BUTTERFLY_CHAT_NAME }), null);
+  assert.equal(normalizeChatParticipant({ ...vm, role: 'system', senderName: ANASTAZJA_CHAT_NAME })?.senderName, 'System');
+  assert.equal(isOperatorChatPayload({ text: 'test', targetAi: 'aegis2' }), false);
+  assert.equal(isOperatorChatPayload({ text: 'test', targetAi: 'nikola' }), false);
+  assert.equal(verifyAndNormalizeSoleOperator('Anastazja Mitek').allowed, false);
+  assert.equal(verifyAndNormalizeSoleOperator('Butterfly_Effect Project').allowed, false);
+});

@@ -1,3 +1,4 @@
+import { ANASTAZJA_CHAT_NAME, isExplicitAnastazjaInvocation, isExplicitButterflyInvocation, restrictChatParticipants } from './chatParticipants';
 import type {
   ChatAttachment,
   ChatRichWidget,
@@ -1780,7 +1781,7 @@ export function createInitialShadowMessages(
       id: 'linux-shadow-signal-1-0-welcome',
       role: 'nikola',
       aiIdentity: 'linux_shadow_si_vm',
-      senderName: 'Shadow · Linux_shadow_signal 1.0 @ Mitek_1',
+      senderName: ANASTAZJA_CHAT_NAME,
       avatarKey: 'avatar_shadow',
       ts: nowIso,
       content: [
@@ -3555,7 +3556,7 @@ export async function processNikolaChatMessage(
     senderName: payload.runAsRoot
       ? `${operatorName} (root)`
       : options.soleShadowOnly
-        ? `${operatorName} ⇄ Shadow`
+        ? operatorName
         : targetAi === 'linux_shadow_si_vm'
           ? `${operatorName} → Linux_Shadow_SI_VM`
           : targetAi === 'aegis2'
@@ -3604,9 +3605,10 @@ export async function processNikolaChatMessage(
 
     const isTachyonChatRun =
       !rootExec &&
-      (Boolean(payload.tachyonMode) ||
-        isTachyonSimulationIntent(effectiveText) ||
-        isTachyonConfigIntent(effectiveText));
+      (options.soleShadowOnly
+        ? !isExplicitAnastazjaInvocation(effectiveText) &&
+          (Boolean(payload.tachyonMode) || isExplicitButterflyInvocation(effectiveText))
+        : Boolean(payload.tachyonMode) || isTachyonSimulationIntent(effectiveText) || isTachyonConfigIntent(effectiveText));
 
     if (isTachyonChatRun) {
       const configured = isTachyonConfigIntent(effectiveText)
@@ -3739,7 +3741,7 @@ export async function processNikolaChatMessage(
           : vmNeedsTools
             ? 'subagent.linux_vm.project_command'
             : 'linux_shadow_si_vm.dual_rhythm.chat',
-        history: workingState.chatMessages,
+        history: options.soleShadowOnly ? restrictChatParticipants(workingState.chatMessages) : workingState.chatMessages,
         state: workingState,
         agentId: 'linux_shadow_si_vm',
         forceTools: vmNeedsTools,
@@ -3913,7 +3915,7 @@ export async function processNikolaChatMessage(
       aiIdentity: 'linux_shadow_si_vm',
       senderName: isTachyonChatRun
         ? TACHYON_AGENT_SENDER_NAME
-        : 'Shadow (Linux_Shadow_SI_VM · Rytm Sferyczny O(0))',
+        : options.soleShadowOnly ? ANASTAZJA_CHAT_NAME : 'Shadow (Linux_Shadow_SI_VM · Rytm Sferyczny O(0))',
       avatarKey: 'avatar_shadow',
       ts: nowIso,
       content: finalVmReplyText,
@@ -4947,11 +4949,10 @@ export function buildChatWidgetShowcase(
   }
 
   const message: NikolaChatMessage = {
-    id: nextChatId('msg-aegis-widget'),
-    role: 'nikola',
-    aiIdentity: 'aegis2',
-    senderName: 'AEGIS-2 · Biblioteka Interaktywna',
-    avatarKey: 'avatar_lucy_ship',
+    id: nextChatId('msg-vm-widget'),
+    role: 'system',
+    senderName: 'Biblioteka interaktywna',
+    avatarKey: 'avatar_shadow',
     ts: nowIso,
     content: intro,
     attachments: [],
@@ -5374,7 +5375,7 @@ export async function reprocessPendingRootMessages(
             senderName:
               nextMsg.aiIdentity === 'aegis2'
                 ? nextMsg.senderName
-                : 'Shadow (Linux_Shadow_SI_VM · Rytm Sferyczny O(0))',
+                : ANASTAZJA_CHAT_NAME,
             avatarKey:
               nextMsg.aiIdentity === 'aegis2' ? nextMsg.avatarKey : 'avatar_shadow',
             content: `${vmSynth.text}\n\n${formatExecutionReportMarkdown(execInfo.report)}`,
@@ -5419,7 +5420,7 @@ export async function reprocessPendingRootMessages(
           senderName:
             msg.aiIdentity === 'aegis2'
               ? msg.senderName
-              : 'Shadow (Linux_Shadow_SI_VM · Rytm Sferyczny O(0))',
+              : ANASTAZJA_CHAT_NAME,
           avatarKey:
             msg.aiIdentity === 'aegis2' ? msg.avatarKey : 'avatar_shadow',
           content: cleanSynth.text,
@@ -5500,7 +5501,7 @@ export async function reprocessPendingRootMessages(
     id: nextChatId('msg-aegis-root-batch'),
     role: 'nikola',
     aiIdentity: 'linux_shadow_si_vm',
-    senderName: 'Shadow (Linux_Shadow_SI_VM · Zbiorczy Raport Poleceń /root)',
+    senderName: ANASTAZJA_CHAT_NAME,
     avatarKey: 'avatar_shadow',
     ts: nowIso,
     content: [
