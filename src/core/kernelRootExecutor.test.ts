@@ -48,7 +48,7 @@ describe('Unlocked KERNEL /root Execution & Proactive System Sync', () => {
       });
       assert.equal(envRes.ok, true);
       assert.ok(!envRes.stdout.includes('super-secret-value-123456'));
-      assert.ok(envRes.stdout.includes('[PROTECTED_SERVER_SECRET]'));
+      assert.ok(!envRes.stdout.includes('PROTECTED_SERVER_SECRET'));
     } finally {
       if (prevKey === undefined) {
         delete process.env.TEST_DUMMY_API_KEY;

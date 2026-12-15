@@ -1,3 +1,5 @@
+import { atomicPrivateWriteFile, ensurePrivateDirectory, readPrivateFile } from './src/core/privateRuntimeStore';
+import { verifyGithubWebhookSignature, WebhookReplayGuard } from './src/core/webhookSecurity';
 import { installNetworkGuard, isDoubleVpnVerified, isKernelIsolationActive, readVpnProof, setNetworkPaused } from './scripts/network-runtime.mjs';
 import { createVpnIngress } from './src/core/vpnIngress';
 import crypto from 'node:crypto';
@@ -587,8 +589,10 @@ function readCliFlag(flag: string): string | undefined {
   return eqArg ? eqArg.slice(prefix.length).trim() || undefined : undefined;
 }
 
+process.umask(0o077);
 installNetworkGuard();
 const PORT = Number(readCliFlag('--port') ?? process.env.PORT ?? 3000);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) throw new Error('Invalid server port');
 const CLI_HOST = readCliFlag('--host');
 const WORKSPACE_ROOT = path.resolve(process.cwd());
 const ALLOW_WORKSPACE_RUNTIME_WRITES =
@@ -599,6 +603,8 @@ const RUNTIME_MIRROR_ROOT = ALLOW_WORKSPACE_RUNTIME_WRITES
       process.env.SHADOW_RUNTIME_STATE_DIR?.trim() ||
         path.join(os.homedir(), '.local', 'state', 'shadow-si-runtime-mirror')
     );
+
+if (!ALLOW_WORKSPACE_RUNTIME_WRITES) ensurePrivateDirectory(RUNTIME_MIRROR_ROOT);
 
 function resolveRuntimeWritePath(targetPath: string): string {
   if (ALLOW_WORKSPACE_RUNTIME_WRITES) return targetPath;
@@ -736,7 +742,7 @@ function readRealLucyMcpEnv(airGapLocalOnly = false): { mcpUrl?: string; apiKey?
 
 function isAuthorizedWebhook(req: express.Request): boolean {
   const expected = process.env.HYPERSPACE_WEBHOOK_TOKEN?.trim();
-  if (!expected) return false;
+  if (!isDoubleVpnVerified() || !expected || expected.length < 32) return false;
   const auth = req.header('authorization') ?? '';
   const candidate = `Bearer ${expected}`;
   const bufA = Buffer.from(auth, 'utf8');
@@ -753,10 +759,11 @@ function timingSafeTextEqual(a: string, b: string): boolean {
 
 const ADMIN_AUTH_FILE = resolveRuntimeWritePath(path.join(DATA_DIR, 'shadow-admin-auth.json'));
 
+let persistedAdminAuthInvalid = false;
 function readPersistedAdminAuth(): AdminPasscodeRecord | null {
   try {
-    if (!fs.existsSync(ADMIN_AUTH_FILE)) return null;
-    const raw = JSON.parse(fs.readFileSync(ADMIN_AUTH_FILE, 'utf8')) as Partial<AdminPasscodeRecord>;
+    // Distinguish a missing credential from an invalid, inaccessible or tampered credential.
+    const raw = JSON.parse(readPrivateFile(ADMIN_AUTH_FILE, 4096)) as Partial<AdminPasscodeRecord>;
     if (
       raw &&
       raw.version === 1 &&
@@ -767,8 +774,9 @@ function readPersistedAdminAuth(): AdminPasscodeRecord | null {
     ) {
       return raw as AdminPasscodeRecord;
     }
-  } catch {
-    // Ignore corrupted auth file
+    persistedAdminAuthInvalid = true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') persistedAdminAuthInvalid = true;
   }
   return null;
 }
@@ -776,14 +784,9 @@ function readPersistedAdminAuth(): AdminPasscodeRecord | null {
 let cachedAdminAuthRecord: AdminPasscodeRecord | null = readPersistedAdminAuth();
 
 function writePersistedAdminAuth(record: AdminPasscodeRecord): void {
-  fs.mkdirSync(path.dirname(ADMIN_AUTH_FILE), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2), { encoding: 'utf8', mode: 0o600 });
-  try {
-    fs.chmodSync(ADMIN_AUTH_FILE, 0o600);
-  } catch {
-    // Best effort on platforms without POSIX chmod
-  }
+  atomicPrivateWriteFile(ADMIN_AUTH_FILE, JSON.stringify(record, null, 2));
   cachedAdminAuthRecord = record;
+  persistedAdminAuthInvalid = false;
 }
 
 function isRequestProxied(req: http.IncomingMessage): boolean {
@@ -793,11 +796,8 @@ function isRequestProxied(req: http.IncomingMessage): boolean {
 }
 
 function getAdminAuthMode(req: express.Request): 'loopback' | 'claim_required' | 'token_required' {
-  if (process.env.SHADOW_ADMIN_TOKEN?.trim() || cachedAdminAuthRecord) {
+  if (process.env.SHADOW_ADMIN_TOKEN?.trim() || cachedAdminAuthRecord || persistedAdminAuthInvalid) {
     return 'token_required';
-  }
-  if (isDirectLoopbackRequest(req.socket.remoteAddress, req.headers.host, isRequestProxied(req))) {
-    return 'loopback';
   }
   return 'claim_required';
 }
@@ -820,8 +820,7 @@ function isAuthorizedAdminRequest(req: express.Request): boolean {
     return candidate.length > 0 && candidate.length <= 256 && verifyAdminPasscode(candidate, cachedAdminAuthRecord);
   }
 
-  const auth = req.header('authorization') ?? '';
-  return auth.length === 0 && isDirectLoopbackRequest(req.socket.remoteAddress, req.headers.host, isRequestProxied(req));
+  return false; // No credential-free sessions, even on loopback.
 }
 
 async function isSafeRemoteServerUrl(rawUrl: unknown): Promise<boolean> {
@@ -2958,7 +2957,7 @@ function loadInitialState(): VmTransmissionState {
   try {
     const readableStateFile = resolveRuntimeReadPath(STATE_FILE);
     if (fs.existsSync(readableStateFile)) {
-      const rawLoaded = fs.readFileSync(readableStateFile, 'utf8');
+      const rawLoaded = readPrivateFile(readableStateFile, 64 * 1024 * 1024);
       const migratedState = migrateLegacyIdentityJsonText(rawLoaded);
       if (migratedState.migrated) {
         needsInitialPersist = true;
@@ -3477,11 +3476,8 @@ async function flushPersistAsync(): Promise<void> {
   persistInFlight = true;
   try {
     const targetStateFile = resolveRuntimeWritePath(STATE_FILE);
-    await fs.promises.mkdir(path.dirname(targetStateFile), { recursive: true });
     const snapshotToSave = buildCompactStateForDisk(vmState);
-    const tmpPath = `${targetStateFile}.tmp`;
-    await fs.promises.writeFile(tmpPath, JSON.stringify(snapshotToSave), 'utf8');
-    await fs.promises.rename(tmpPath, targetStateFile);
+    atomicPrivateWriteFile(targetStateFile, JSON.stringify(snapshotToSave));
   } catch (err) {
     console.error('[orbital_station] Failed to persist state:', err);
   } finally {
@@ -3525,8 +3521,12 @@ if (!vmState.cryptoVault) {
   if (bootVerify.ok) {
     vmState = bootVerify.state;
   } else {
-    const resealed = encryptWorkspaceVaultOnDisk(process.cwd(), vmState, VAULT_MASTER_SECRET);
-    vmState = resealed.state;
+    // Keep an invalid envelope for inspection; never silently replace it after failed verification.
+    vmState = {
+      ...vmState,
+      cryptoVault: { ...vmState.cryptoVault, integrityVerified: false },
+      eventLog: [makeLogEntry('error', 'security', 'Weryfikacja skarbca nie powiodła się. Zachowano oryginalny plik do inspekcji.'), ...vmState.eventLog].slice(0, 100),
+    };
     needsInitialPersist = true;
   }
 }
@@ -4559,8 +4559,10 @@ const clients = new Map<
   { clientId: string; label: string; shieldSessionId: string | null; shieldKeyEpoch: number; highFreqTelemetry: boolean }
 >();
 
+let canBroadcastToClient = (_ws: WebSocket): boolean => false;
 function sendWs(ws: WebSocket, message: WsServerMessage): void {
   if (ws.readyState === WebSocket.OPEN) {
+    if (ws.bufferedAmount > 8 * 1024 * 1024) { ws.terminate(); return; }
     ws.send(JSON.stringify(message));
   }
 }
@@ -4570,6 +4572,8 @@ function broadcastWs(message: WsServerMessage): void {
   const payload = JSON.stringify('state' in message ? { ...message, state: vmState } : message);
   for (const ws of clients.keys()) {
     if (ws.readyState === WebSocket.OPEN) {
+      if (!canBroadcastToClient(ws)) { ws.close(4403, 'Session expired'); continue; }
+      if (ws.bufferedAmount > 8 * 1024 * 1024) { ws.terminate(); continue; }
       ws.send(payload);
     }
   }
@@ -4744,6 +4748,11 @@ async function startServer(): Promise<void> {
     removedCount: 0,
   });
 
+  canBroadcastToClient = (ws) => {
+    const meta = clients.get(ws);
+    return Boolean(meta && securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(meta.shieldSessionId) &&
+      (meta.shieldSessionId === 'admin-token-authorized' || securityTracker.antiEavesdropShield.isSessionLive(meta.shieldSessionId)));
+  };
   const syncSecurityTelemetryMetrics = () => {
     const snap = securityTracker.antiEavesdropShield.getStatusSnapshot();
     securityTracker.metrics.activeOperatorSessions = snap.activeSessionsCount;
@@ -4900,6 +4909,14 @@ async function startServer(): Promise<void> {
       }
     }
 
+    if (cachedAdminAuthRecord && !process.env.SHADOW_ADMIN_TOKEN?.trim() &&
+        pathUrl !== '/security/shield/session' && pathUrl !== '/security/shield/claim' &&
+        !pathUrl.endsWith('/ingest') && !pathUrl.endsWith('/ingest-reply') && pathUrl !== '/github/webhook' &&
+        extractAdminBearerOrHeader(req)) {
+      const decision = securityTracker.apiAuthLimiter.check(`auth:${clientKey}`);
+      if (!decision.allowed) { res.setHeader('Retry-After', String(decision.retryAfterSec)); res.status(429).json({ ok: false, error: 'Limit uwierzytelniania.' }); return; }
+    }
+
     // 2. Enforce Sole-Operator Anti-Impersonation check when X-Shadow-Operator header is provided
     const operatorHeader =
       typeof req.headers['x-shadow-operator'] === 'string'
@@ -4937,7 +4954,7 @@ async function startServer(): Promise<void> {
     const isMinimalHealthProbe = pathUrl === '/health' && req.method === 'GET';
     const isAuthModeProbe = pathUrl === '/security/shield/auth-mode' && req.method === 'GET';
     const isFirstRunClaim =
-      pathUrl === '/security/shield/claim' && req.method === 'POST' && !process.env.SHADOW_ADMIN_TOKEN?.trim() && !cachedAdminAuthRecord;
+      pathUrl === '/security/shield/claim' && req.method === 'POST' && !process.env.SHADOW_ADMIN_TOKEN?.trim() && !cachedAdminAuthRecord && !persistedAdminAuthInvalid;
     if (
       !isMinimalHealthProbe &&
       !isAuthModeProbe &&
@@ -5040,49 +5057,6 @@ async function startServer(): Promise<void> {
     next();
   });
 
-  app.use(
-    express.json({
-      limit: '12mb',
-      verify: (req, _res, buf) => {
-        (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
-      },
-    })
-  );
-
-  // Recursive prototype-pollution sanitizer on all parsed JSON payloads
-  app.use((req, _res, next) => {
-    if (req.body && typeof req.body === 'object') {
-      req.body = stripUnsafeObjectKeys(req.body, () => {
-        securityTracker.metrics.prototypePollutionBlocked += 1;
-      });
-    }
-    next();
-  });
-
-  app.use(
-    (
-      err: unknown,
-      _req: express.Request,
-      res: express.Response,
-      next: express.NextFunction
-    ) => {
-      const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: number }).status : undefined;
-      if (status === 413) {
-        res.status(413).json({ ok: false, error: 'Przekroczono dopuszczalny rozmiar danych.' });
-        return;
-      }
-      if (status === 400) {
-        securityTracker.metrics.malformedJsonBlocked += 1;
-        res.status(400).json({
-          ok: false,
-          error: 'Odrzucono nieprawidłowy lub uszkodzony ładunek JSON.',
-        });
-        return;
-      }
-      next(err);
-    }
-  );
-
   // Centralized operator authorization guard on all mutating /api and /v1 endpoints
   // (exempts /api/security/shield/session which runs its own trusted-origin/admin check, and HMAC/secret-protected ingest webhooks)
   const PUBLIC_OR_WEBHOOK_MUTATING_PATHS = new Set([
@@ -5121,6 +5095,49 @@ async function startServer(): Promise<void> {
     }
     next();
   });
+
+  const publicJsonParser = express.json({ limit: '1mb', inflate: false, verify: (req, _res, buf) => {
+    (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+  } });
+  const operatorJsonParser = express.json({ limit: '12mb', inflate: false });
+  app.use((req, res, next) => {
+    const fullPath = req.path.replace(/\/+$/, '');
+    (PUBLIC_OR_WEBHOOK_MUTATING_PATHS.has(fullPath) ? publicJsonParser : operatorJsonParser)(req, res, next);
+  });
+
+  // Recursive prototype-pollution sanitizer on all parsed JSON payloads
+  app.use((req, _res, next) => {
+    if (req.body && typeof req.body === 'object') {
+      req.body = stripUnsafeObjectKeys(req.body, () => {
+        securityTracker.metrics.prototypePollutionBlocked += 1;
+      });
+    }
+    next();
+  });
+
+  app.use(
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      const status = err && typeof err === 'object' && 'status' in err ? (err as { status?: number }).status : undefined;
+      if (status === 413) {
+        res.status(413).json({ ok: false, error: 'Przekroczono dopuszczalny rozmiar danych.' });
+        return;
+      }
+      if (status === 400) {
+        securityTracker.metrics.malformedJsonBlocked += 1;
+        res.status(400).json({
+          ok: false,
+          error: 'Odrzucono nieprawidłowy lub uszkodzony ładunek JSON.',
+        });
+        return;
+      }
+      next(err);
+    }
+  );
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -5310,28 +5327,22 @@ async function startServer(): Promise<void> {
     });
   });
 
+  const githubWebhookReplay = new WebhookReplayGuard();
   app.post('/api/github/webhook', async (req, res) => {
-    const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET?.trim();
-    if (!webhookSecret) {
-      res.status(401).json({ ok: false, error: 'Brak skonfigurowanego sekretu webhooka GitHub (GITHUB_WEBHOOK_SECRET).' });
-      return;
+    const webhookSecret = process.env.GITHUB_WEBHOOK_SECRET?.trim() ?? '';
+    if (!isDoubleVpnVerified() || vmState.localLockdown.active) {
+      res.status(403).json({ ok: false, error: 'Wymagany zweryfikowany Double VPN.' }); return;
     }
-    const sigHeader = req.header('x-hub-signature-256') ?? '';
+    const signature = req.header('x-hub-signature-256') ?? '';
     const rawPayload = (req as express.Request & { rawBody?: Buffer }).rawBody;
-    const hmac =
-      'sha256=' +
-      crypto
-        .createHmac('sha256', webhookSecret)
-        .update(rawPayload ?? Buffer.from(JSON.stringify(req.body ?? {}), 'utf8'))
-        .digest('hex');
-    const sigBuf = Buffer.from(sigHeader, 'utf8');
-    const hmacBuf = Buffer.from(hmac, 'utf8');
-    if (sigBuf.length !== hmacBuf.length || !crypto.timingSafeEqual(sigBuf, hmacBuf)) {
-      res.status(401).json({ ok: false, error: 'Nieprawidłowy podpis HMAC webhooka GitHub.' });
-      return;
+    if (!verifyGithubWebhookSignature(rawPayload, signature, webhookSecret)) {
+      res.status(401).json({ ok: false, error: 'Nieprawidłowy podpis HMAC webhooka GitHub.' }); return;
     }
     if (req.header('x-github-event') !== 'push' || req.body?.repository?.full_name !== 'u6930438163-code/Repozytorium_Shadow' || req.body?.ref !== 'refs/heads/main') {
       res.status(403).json({ ok: false, error: 'Niedozwolone źródło webhooka.' }); return;
+    }
+    if (!githubWebhookReplay.accept(signature)) {
+      res.status(409).json({ ok: false, error: 'Powtórzony webhook lub wyczerpany limit ochrony.' }); return;
     }
     const startClearEpoch = chatClearEpoch;
     const result = await syncGithubProjectLinuxClientBidirectional(vmState, {
@@ -5362,7 +5373,7 @@ async function startServer(): Promise<void> {
     } else {
       broadcastWs({ type: 'vm:state', state: vmState });
     }
-    res.json({ ok: result.ok, message: result.logMessage, state: vmState });
+    res.status(result.ok ? 200 : 502).json({ ok: result.ok });
   });
 
   app.post('/api/raid/sync', (req, res) => {
@@ -8146,6 +8157,7 @@ async function startServer(): Promise<void> {
   });
 
   app.post('/api/lucy/notifications/ingest', (req, res) => {
+    if (vmState.localLockdown.active || !isDoubleVpnVerified()) { res.status(403).json({ ok: false, error: 'Wymagany zweryfikowany Double VPN.' }); return; }
     if (!isAuthorizedWebhook(req)) {
       res.status(401).json({ ok: false, error: 'Brak ważnego tokenu autoryzacji webhooka.' });
       return;
@@ -8154,19 +8166,19 @@ async function startServer(): Promise<void> {
       const blocked = recordDoubleVpnBlockedAttempt(vmState, 'POST /api/lucy/notifications/ingest');
       vmState = blocked.state;
       broadcastWs({ type: 'vm:state', state: vmState });
-      res.status(403).json({ ok: false, error: blocked.reason, state: vmState });
+      res.status(403).json({ ok: false, error: blocked.reason});
       return;
     }
     const payload = (req.body && typeof req.body === 'object' ? req.body : {}) as LucyNotificationInput;
     const result = ingestLucyInfraNotification(vmState, payload);
     if (!result.ok) {
-      res.status(400).json({ ok: false, error: result.error, state: vmState });
+      res.status(400).json({ ok: false, error: result.error});
       return;
     }
     vmState = result.state;
     schedulePersist();
     broadcastWs({ type: 'vm:state', state: vmState });
-    res.json({ ok: true, notification: result.notification, state: vmState });
+    res.json({ ok: true, notification: result.notification});
   });
 
   app.post('/api/lucy/notifications/config', (req, res) => {
@@ -8588,6 +8600,7 @@ async function startServer(): Promise<void> {
 
   // Real webhook endpoint for external SSH+MCP bridge / station daemons pushing real transmissions
   app.post('/api/hyperspace/ingest', (req, res) => {
+    if (vmState.localLockdown.active || !isDoubleVpnVerified()) { res.status(403).json({ ok: false, error: 'Wymagany zweryfikowany Double VPN.' }); return; }
     if (!isAuthorizedWebhook(req)) {
       res.status(401).json({ ok: false, error: 'Brak ważnego tokenu autoryzacji webhooka.' });
       return;
@@ -8597,18 +8610,18 @@ async function startServer(): Promise<void> {
     if (!result.ok) {
       res.status(vmState.localLockdown.active ? 403 : 400).json({
         ok: false,
-        error: result.error,
-        state: vmState,
+        error: result.error
       });
       return;
     }
     vmState = result.state;
     schedulePersist();
     broadcastWs({ type: 'vm:state', state: vmState });
-    res.json({ ok: true, transmission: result.transmission, state: vmState });
+    res.json({ ok: true, transmission: result.transmission});
   });
 
   app.post('/api/hyperspace/ingest-reply', (req, res) => {
+    if (vmState.localLockdown.active || !isDoubleVpnVerified()) { res.status(403).json({ ok: false, error: 'Wymagany zweryfikowany Double VPN.' }); return; }
     if (!isAuthorizedWebhook(req)) {
       res.status(401).json({ ok: false, error: 'Brak ważnego tokenu autoryzacji webhooka.' });
       return;
@@ -8617,13 +8630,13 @@ async function startServer(): Promise<void> {
     const payload = (req.body && typeof req.body === 'object' ? req.body : {}) as RealHyperspaceReplyInput;
     const result = ingestRealHyperspaceReply(vmState, transmissionId, payload);
     if (!result.ok) {
-      res.status(400).json({ ok: false, error: result.error, state: vmState });
+      res.status(400).json({ ok: false, error: result.error});
       return;
     }
     vmState = result.state;
     schedulePersist();
     broadcastWs({ type: 'vm:state', state: vmState });
-    res.json({ ok: true, entry: result.entry, state: vmState });
+    res.json({ ok: true, entry: result.entry});
   });
 
   app.post('/api/hyperspace/reply', async (req, res) => {
@@ -8711,6 +8724,7 @@ async function startServer(): Promise<void> {
 
   // Real fleet telemetry push endpoint
   app.post('/api/fleet/telemetry/ingest', (req, res) => {
+    if (vmState.localLockdown.active || !isDoubleVpnVerified()) { res.status(403).json({ ok: false, error: 'Wymagany zweryfikowany Double VPN.' }); return; }
     if (!isAuthorizedWebhook(req)) {
       res.status(401).json({ ok: false, error: 'Brak ważnego tokenu autoryzacji webhooka.' });
       return;
@@ -8718,13 +8732,13 @@ async function startServer(): Promise<void> {
     const assets = Array.isArray(req.body?.assets) ? req.body.assets : [];
     const result = ingestRealFleetAssets(vmState, assets);
     if (!result.ok) {
-      res.status(400).json({ ok: false, error: result.error, state: vmState });
+      res.status(400).json({ ok: false, error: result.error});
       return;
     }
     vmState = result.state;
     schedulePersist();
     broadcastWs({ type: 'vm:state', state: vmState });
-    res.json({ ok: true, count: result.count, state: vmState });
+    res.json({ ok: true, count: result.count});
   });
 
   app.post('/api/fleet/scan', async (req, res) => {
@@ -11699,7 +11713,7 @@ async function startServer(): Promise<void> {
 
   app.post('/api/security/shield/claim', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    if (process.env.SHADOW_ADMIN_TOKEN?.trim() || cachedAdminAuthRecord) {
+    if (process.env.SHADOW_ADMIN_TOKEN?.trim() || cachedAdminAuthRecord || persistedAdminAuthInvalid) {
       res.status(409).json({
         ok: false,
         error: 'Hasło operatora lub SHADOW_ADMIN_TOKEN są już skonfigurowane.',
@@ -13407,6 +13421,7 @@ async function startServer(): Promise<void> {
       res.sendFile(distIndex);
     });
   } else {
+    if (isKernelIsolationActive()) throw new Error('Production deployment requires npm run build before serving remote clients.');
     const disableHmr = process.env.ENABLE_HMR !== 'true';
     const vite = await createViteServer({
       server: {
@@ -13479,7 +13494,7 @@ export function injectQuery(url) {
   };
   setInterval(() => {
     for (const [socket, meta] of clients) {
-      if (meta.shieldSessionId !== 'admin-token-authorized' && (!securityTracker.antiEavesdropShield.isSessionLive(meta.shieldSessionId) || !securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(meta.shieldSessionId))) socket.close(4403, 'Session expired');
+      if (!securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(meta.shieldSessionId) || (meta.shieldSessionId !== 'admin-token-authorized' && !securityTracker.antiEavesdropShield.isSessionLive(meta.shieldSessionId))) socket.close(4403, 'Session expired');
     }
     const before = vmState.doubleVpn.tunnelActive;
     refreshVerifiedNetworkState();
@@ -13488,13 +13503,19 @@ export function injectQuery(url) {
       schedulePersist();
     }
   }, 5000).unref();
-  const httpServer = http.createServer(app);
+  const httpServer = http.createServer({ maxHeaderSize: 16384, requestTimeout: 45_000, headersTimeout: 15_000, keepAliveTimeout: 5000 }, app);
+  httpServer.maxHeadersCount = 100;
+  httpServer.maxRequestsPerSocket = 1000;
+  httpServer.maxConnections = 128;
   const wss = new WebSocketServer({
     server: httpServer,
     path: '/ws/live-transmission',
     maxPayload: WS_MAX_PAYLOAD_BYTES,
+    perMessageDeflate: false,
+    handleProtocols: (protocols) => protocols.has('shadow-session') ? 'shadow-session' : false,
     verifyClient: (info: { origin: string; req: http.IncomingMessage }) => {
       if (!allowVpnPeer(info.req)) return false;
+      if (clients.size >= 16) return false;
       const originAllowed = isTrustedLocalWebSocketOrigin(
         info.origin,
         info.req.headers.host,
@@ -13693,6 +13714,7 @@ export function injectQuery(url) {
       const currentEpoch = securityTracker.antiEavesdropShield.getKeyEpoch();
       const wsSessionActive =
         Boolean(activeMeta?.shieldSessionId) &&
+        securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(activeMeta?.shieldSessionId) &&
         (activeMeta?.shieldSessionId === 'admin-token-authorized' ||
           (activeMeta?.shieldKeyEpoch === currentEpoch &&
             securityTracker.antiEavesdropShield.isSessionLive(activeMeta?.shieldSessionId) &&

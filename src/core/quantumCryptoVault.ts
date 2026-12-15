@@ -1,3 +1,4 @@
+import { atomicPrivateWriteFile, readPrivateFile } from './privateRuntimeStore';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -296,7 +297,7 @@ export function encryptWorkspaceVaultOnDisk(
   const vaultFile = path.join(vaultDir, 'project_infrastructure.qvault.enc');
   const manifestFile = path.join(vaultDir, 'vault_manifest.json');
   const serializedEnvelope = JSON.stringify(envelope, null, 2);
-  fs.writeFileSync(vaultFile, serializedEnvelope, 'utf8');
+  atomicPrivateWriteFile(vaultFile, serializedEnvelope);
 
   const envelopeTagSha256 = crypto
     .createHash('sha256')
@@ -321,7 +322,7 @@ export function encryptWorkspaceVaultOnDisk(
     coveredScopes: createInitialCryptoVaultState().coveredScopes,
   };
 
-  fs.writeFileSync(manifestFile, JSON.stringify(vault, null, 2), 'utf8');
+  atomicPrivateWriteFile(manifestFile, JSON.stringify(vault, null, 2));
 
   const nextState: VmTransmissionState = {
     ...state,
@@ -371,7 +372,7 @@ export function verifyWorkspaceVaultOnDisk(
     };
   }
   try {
-    const raw = fs.readFileSync(vaultFile, 'utf8');
+    const raw = readPrivateFile(vaultFile, 32 * 1024 * 1024);
     const envelope = JSON.parse(raw) as EncryptedVaultEnvelope;
     const verified = decryptAndVerifyProjectVaultPayload(envelope, masterSecret);
     if (!verified.ok) {

@@ -1,3 +1,4 @@
+import { prepareIsolatedProjectProcess, restrictedChildEnvironment } from './isolatedProjectProcess';
 import { execFile } from 'node:child_process';
 import { isKernelIsolationActive } from '../../scripts/network-runtime.mjs';
 import fs from 'node:fs';
@@ -37,27 +38,6 @@ const CATASTROPHIC_PATTERNS: RegExp[] = [
 
 const SECRET_ENV_NAME_PATTERN =
   /(?:KEY|TOKEN|SECRET|PASSWORD|PASSCODE|CREDENTIAL|AUTH|PRIVATE|COOKIE|SESSION)/i;
-
-function buildSanitizedKernelEnv(cwd: string): NodeJS.ProcessEnv {
-  const clean: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined) continue;
-    if (SECRET_ENV_NAME_PATTERN.test(k)) {
-      clean[k] = '[PROTECTED_SERVER_SECRET]';
-    } else {
-      clean[k] = v;
-    }
-  }
-  clean.PWD = cwd;
-  clean.PATH = `${clean.PATH ? `${clean.PATH}:` : ''}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`;
-  clean.USER = 'root';
-  clean.LOGNAME = 'root';
-  clean.HOME = clean.HOME || '/root';
-  clean.SHADOW_VM_NAME = 'Linux_Shadow_SI_VM';
-  clean.SHADOW_HOST_RUNTIME = 'ai_studio_project';
-  clean.KERNEL_ROOT_UNLOCKED = '1';
-  return clean;
-}
 
 function redactSecretValues(text: string): string {
   let out = text;
@@ -193,13 +173,16 @@ export async function executeRealKernelRootCommand(
   let stderrRaw = '';
   let exitCode = 0;
 
+  let isolated: ReturnType<typeof prepareIsolatedProjectProcess> | undefined;
   try {
-    const res = await execFileAsync('/bin/bash', ['-c', wrappedScript], {
+    isolated = prepareIsolatedProjectProcess(workspaceRoot, startCwd, '/bin/bash', ['-c', wrappedScript]);
+    const res = await execFileAsync(isolated.executable, isolated.args, {
       cwd: startCwd,
-      env: buildSanitizedKernelEnv(startCwd),
-      timeout: options.timeoutMs ?? KERNEL_CMD_TIMEOUT_MS,
+      env: restrictedChildEnvironment(),
+      timeout: Math.min(60_000, Math.max(1000, options.timeoutMs ?? KERNEL_CMD_TIMEOUT_MS)),
       maxBuffer: 2 * 1024 * 1024,
       shell: false,
+      killSignal: 'SIGKILL',
     });
     stdoutRaw = res.stdout ?? '';
     stderrRaw = res.stderr ?? '';
@@ -215,7 +198,7 @@ export async function executeRealKernelRootCommand(
     stdoutRaw = execErr.stdout ?? '';
     stderrRaw = execErr.stderr ?? (execErr.killed ? 'Przekroczono limit czasu wykonania polecenia.' : execErr.message ?? 'Błąd wykonania polecenia.');
     exitCode = typeof execErr.code === 'number' ? execErr.code : 1;
-  }
+  } finally { isolated?.cleanup(); }
 
   let nextCwd = startCwd;
   const stderrLinesRaw = stderrRaw.split('\n');
