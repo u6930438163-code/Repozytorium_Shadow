@@ -14,7 +14,13 @@ npm install
 npm run dev
 ```
 
-Serwer nasłuchuje wyłącznie na `127.0.0.1`; API i WebSocket nie są dostępne z innych urządzeń. WebSocket odrzuca połączenia z obcych źródeł.
+### Ograniczenie dostępu do wyjścia Double VPN
+
+Przed uruchomieniem ustaw w środowisku serwera `SHADOW_VPN_EXIT_IP` na jeden stały adres IPv4 lub IPv6 wyjścia zarezerwowanego dla operatora. Ustaw też losowy `SHADOW_ADMIN_TOKEN` w magazynie sekretów. Uruchom serwer ponownie po każdej zmianie. Bez obu ustawień serwer odrzuca dostęp HTTP i WebSocket, również lokalny.
+
+Filtr porównuje adres bezpośredniego połączenia. Nie potwierdza liczby węzłów VPN ani nie kontroluje ruchu wychodzącego. Wymuś oba węzły na bramie VPN. Zapewnij szyfrowany transport do serwera. Nie używaj współdzielonego adresu wyjściowego ani adresu proxy.
+
+Podgląd AI Studio za pośrednikiem, zewnętrzne webhooki i sondy HTTP spoza wyjścia zostaną zablokowane. W środowisku z proxy zastosuj ograniczenie na zarządzanej bramie przed proxy i odizoluj serwer od bezpośrednich połączeń. Nie wdrażaj tego wariantu bez potwierdzenia, że serwer widzi dedykowany adres klienta.
 
 ## Testy i budowanie
 ```bash
@@ -25,4 +31,4 @@ npm run build
 
 ## Bezpieczeństwo dostępu zdalnego
 
-Przed udostępnieniem aplikacji ustaw silny, losowy `SHADOW_ADMIN_TOKEN` w Secrets środowiska (nie w repozytorium). Zdalne API, sesja operatora oraz WebSocket wymagają uwierzytelnienia. W przeglądarce użyj formularza logowania. Dostęp bez tokena jest ograniczony do bezpośredniego, nieproxy'owanego localhost. Nie umieszczaj tokenów, historii rozmów ani prywatnych danych w publicznym GitHub. Plik `data/shadow-si-state.json` pozostaje lokalny w synchronizacji zdalnej. Przy konflikcie Git zachowuje kopie i przerywa push; nie używa force. Audyt znanych podatności: `bun audit`. Instalacja: `bun install --frozen-lockfile`.
+Przed udostępnieniem aplikacji ustaw silny, losowy `SHADOW_ADMIN_TOKEN` w Secrets środowiska (nie w repozytorium). Zdalne API, sesja operatora oraz WebSocket wymagają uwierzytelnienia. W przeglądarce użyj formularza logowania. Nie umieszczaj tokenów, historii rozmów ani prywatnych danych w publicznym GitHub. Plik `data/shadow-si-state.json` pozostaje lokalny w synchronizacji zdalnej. Przy konflikcie Git zachowuje kopie i przerywa push; nie używa force. Audyt znanych podatności: `bun audit`. Instalacja: `bun install --frozen-lockfile`.

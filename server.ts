@@ -1,3 +1,4 @@
+import { createVpnIngress } from './src/core/vpnIngress';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
@@ -4662,7 +4663,17 @@ async function synchronizeSystemWithAutoRoot(
 
 async function startServer(): Promise<void> {
   const app = express();
-  app.set('trust proxy', 1);
+  app.set('trust proxy', false);
+  const allowVpnPeer = createVpnIngress(
+    process.env.SHADOW_VPN_EXIT_IP,
+    Boolean(process.env.SHADOW_ADMIN_TOKEN?.trim())
+  );
+  app.use((req, res, next) => {
+    if (allowVpnPeer(req)) return next();
+    res.set('Cache-Control', 'no-store').status(403).type('text').send(
+      'Dostęp zablokowany. Wymagane jest bezpośrednie połączenie przez skonfigurowane wyjście Double VPN.'
+    );
+  });
   app.disable('x-powered-by');
   const securityTracker = createRuntimeSecurityTracker();
   const hwBridgeVerifier = new HardwareAntiReplayVerifier(60_000);
@@ -13423,6 +13434,7 @@ export function injectQuery(url) {
     path: '/ws/live-transmission',
     maxPayload: WS_MAX_PAYLOAD_BYTES,
     verifyClient: (info: { origin: string; req: http.IncomingMessage }) => {
+      if (!allowVpnPeer(info.req)) return false;
       const originAllowed = isTrustedLocalWebSocketOrigin(
         info.origin,
         info.req.headers.host,
@@ -13657,21 +13669,9 @@ export function injectQuery(url) {
           }
           break;
         }
-        case 'client:hello': {
-          if (meta && typeof msg.label === 'string' && msg.label.trim()) {
-            meta.label = msg.label.trim().slice(0, 40);
-            vmState = upsertOperatorPresence(vmState, {
-              clientId: meta.clientId,
-              label: meta.label,
-              connectedAt:
-                vmState.operators.find((o) => o.clientId === meta.clientId)?.connectedAt ?? now,
-              lastSeenAt: now,
-              transport: vmState.endpoint.transportMode,
-            });
-            broadcastWs({ type: 'presence:update', operators: vmState.operators });
-          }
+        case 'client:hello':
+          // Presence labels are assigned by the server on connection.
           break;
-        }
         case 'vm:command': {
           if (!isLocalOperationPermitted(vmState)) {
             const blocked = recordDoubleVpnBlockedAttempt(vmState, 'WS vm:command', now);
