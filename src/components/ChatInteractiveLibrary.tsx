@@ -359,7 +359,11 @@ const MARKDOWN_COMPONENTS: Components = {
 };
 
 export const RichMarkdownRenderer: React.FC<{ content: string }> = memo(({ content }) => {
-  const processedContent = useMemo(() => preprocessMarkdownMath(content), [content]);
+  // Avoid constructing a large Markdown AST for logs and long model replies.
+  if (content.length > 12000) {
+    return <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{content}</div>;
+  }
+  const processedContent = preprocessMarkdownMath(content);
 
   return (
     <div className="space-y-2.5 text-[14px] leading-[1.72] text-zinc-100 break-words [overflow-wrap:anywhere] min-w-0 max-w-full">

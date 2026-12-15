@@ -668,16 +668,17 @@ export function useLiveTransmission(
 
   useEffect(() => {
     unmountedRef.current = false;
+    let disposed = false;
     let receivedWsInit = false;
 
     // Defer fallback REST hydration by 1800ms so WebSocket sync:init hydrates once without downloading
     // and parsing ~870 KB of JSON twice in the first 300ms on mobile browsers.
     const restFallbackTimer = window.setTimeout(() => {
-      if (unmountedRef.current || receivedWsInit) return;
+      if (disposed || receivedWsInit) return;
       shieldFetch('/api/state')
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (!unmountedRef.current && !receivedWsInit && data?.ok && data.state) {
+          if (!disposed && !receivedWsInit && data?.ok && data.state) {
             const alreadyHydrated = hasHydratedFromServerRef.current;
             hasHydratedFromServerRef.current = true;
             setState((prev) =>
@@ -692,8 +693,10 @@ export function useLiveTransmission(
     }, 1800);
 
     function connect(): void {
-      if (unmountedRef.current) return;
+      if (disposed) return;
       if (typeof document !== 'undefined' && document.hidden) return;
+      if (wsRef.current?.readyState === WebSocket.CONNECTING ||
+          wsRef.current?.readyState === WebSocket.OPEN) return;
       if (wsRef.current) {
         try {
           wsRef.current.onclose = null;
@@ -711,7 +714,7 @@ export function useLiveTransmission(
       wsRef.current = ws;
 
       ws.onopen = () => {
-        if (unmountedRef.current) return;
+        if (disposed) return;
         reconnectAttemptRef.current = 0;
         setWsStatus('connected');
         setErrorMessage(null);
@@ -769,7 +772,7 @@ export function useLiveTransmission(
         ].join('|');
 
       ws.onmessage = (event) => {
-        if (unmountedRef.current) return;
+        if (disposed) return;
         let msg: WsServerMessage;
         try {
           msg = JSON.parse(String(event.data)) as WsServerMessage;
@@ -965,11 +968,11 @@ export function useLiveTransmission(
       };
 
       ws.onclose = (ev) => {
+        if (disposed || wsRef.current !== ws) return;
         if (pingTimerRef.current !== null) {
           window.clearInterval(pingTimerRef.current);
           pingTimerRef.current = null;
         }
-        if (unmountedRef.current) return;
         setWsStatus('reconnecting');
         if (typeof document !== 'undefined' && document.hidden) {
           return;
@@ -980,7 +983,7 @@ export function useLiveTransmission(
         if (ev.code === 4403) {
           setOperatorShieldSession(null);
           void ensureOperatorShieldSession('Mateusz Mitek').finally(() => {
-            if (!unmountedRef.current && (typeof document === 'undefined' || !document.hidden)) {
+            if (!disposed && (typeof document === 'undefined' || !document.hidden)) {
               reconnectTimerRef.current = window.setTimeout(connect, delay);
             }
           });
@@ -1003,12 +1006,14 @@ export function useLiveTransmission(
         window.setTimeout(() => resolve(null), 800);
       }),
     ]).finally(() => {
-      if (!unmountedRef.current) {
+      if (!disposed) {
         initialConnectTimer = window.setTimeout(connect, 15);
       }
     });
 
     return () => {
+      disposed = true;
+      connectFnRef.current = null;
       unmountedRef.current = true;
       window.clearTimeout(restFallbackTimer);
       if (initialConnectTimer !== null) {
