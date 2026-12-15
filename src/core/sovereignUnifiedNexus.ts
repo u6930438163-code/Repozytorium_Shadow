@@ -484,7 +484,7 @@ export function buildSecurityPostureReport(
       id: 'sec-db-seals',
       label: 'Pieczęcie Kryptograficzne HMAC-SHA512 & Łańcuch Dostaw',
       status: sealedCount >= 6 ? 'VERIFIED' : 'ACTIVE',
-      detail: `${sealedCount} / ${summaries.length} baz z pieczęcią HMAC-SHA512 · 0 znanych podatności (${metrics.dependencyAuditPackagesChecked} pakietów) · Sieć: ${vpnOrAirgap ? 'Double VPN / Air-Gap aktywna' : 'Oczekuje'}.`,
+      detail: `${sealedCount} / ${summaries.length} baz z pieczęcią HMAC-SHA512 · CVE: ${metrics.dependencyAuditVulnerabilities < 0 ? 'brak aktualnego skanu' : metrics.dependencyAuditVulnerabilities} · Sieć: ${vpnOrAirgap ? 'Double VPN / Air-Gap aktywna' : 'Oczekuje'}.`,
     },
   ];
 

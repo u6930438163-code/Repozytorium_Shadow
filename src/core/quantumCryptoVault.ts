@@ -257,7 +257,7 @@ export function createInitialCryptoVaultState(): CryptoVaultState {
     coveredScopes: [
       'Kod źródłowy i konfiguracja AI Studio (src/, server.ts, package.json, index.html)',
       'Rdzeń C++20 i artefakty Linux_Shadow_SI_VM (linux_shadow_si_vm/)',
-      'Manifesty infrastruktury (Mitek_1, Moduł Ziemia, RAID-1, GitHub Project_linux_client)',
+      'Manifesty infrastruktury (Mitek_1, Moduł Ziemia, RAID-1, GitHub Repozytorium_Shadow)',
       'Zaszyfrowany stan transmisji i wykrywanie nieautoryzowanych zmian (Merkle SHA-512)',
     ],
   };

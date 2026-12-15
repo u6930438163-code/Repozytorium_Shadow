@@ -13,7 +13,7 @@ const filename = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(filename), '..');
 const subagentCliPath = path.join(root, 'scripts', 'subagent-cli.ts');
 const runtimeMirrorRoot = path.resolve(
-  process.env.SHADOW_RUNTIME_STATE_DIR?.trim() || path.join(os.tmpdir(), 'shadow-si-runtime-mirror')
+  process.env.SHADOW_RUNTIME_STATE_DIR?.trim() || path.join(os.homedir(), '.local', 'state', 'shadow-si-runtime-mirror')
 );
 const protocols = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']);
 const schema = { type: 'object', properties: {}, additionalProperties: false };

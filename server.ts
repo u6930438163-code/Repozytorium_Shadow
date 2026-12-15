@@ -1,3 +1,4 @@
+import { installNetworkGuard, isDoubleVpnVerified, isKernelIsolationActive, readVpnProof, setNetworkPaused } from './scripts/network-runtime.mjs';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
@@ -585,6 +586,7 @@ function readCliFlag(flag: string): string | undefined {
   return eqArg ? eqArg.slice(prefix.length).trim() || undefined : undefined;
 }
 
+installNetworkGuard();
 const PORT = Number(readCliFlag('--port') ?? process.env.PORT ?? 3000);
 const CLI_HOST = readCliFlag('--host');
 const WORKSPACE_ROOT = path.resolve(process.cwd());
@@ -594,7 +596,7 @@ const RUNTIME_MIRROR_ROOT = ALLOW_WORKSPACE_RUNTIME_WRITES
   ? WORKSPACE_ROOT
   : path.resolve(
       process.env.SHADOW_RUNTIME_STATE_DIR?.trim() ||
-        path.join(os.tmpdir(), 'shadow-si-runtime-mirror')
+        path.join(os.homedir(), '.local', 'state', 'shadow-si-runtime-mirror')
     );
 
 function resolveRuntimeWritePath(targetPath: string): string {
@@ -702,7 +704,7 @@ const LINUX_VM_SUBAGENT_BRIDGE_MANIFEST = path.resolve(
 
 
 function readServerVllmEnv(airGapLocalOnly = false): ServerVllmEnvEndpoints {
-  if (airGapLocalOnly) {
+  if (airGapLocalOnly || !isDoubleVpnVerified()) {
     return {};
   }
   return {
@@ -716,7 +718,7 @@ function readServerVllmEnv(airGapLocalOnly = false): ServerVllmEnvEndpoints {
 }
 
 function readRealHyperspaceMcpEnv(airGapLocalOnly = false): { mcpUrl?: string; apiKey?: string } {
-  if (airGapLocalOnly) return {};
+  if (airGapLocalOnly || !isDoubleVpnVerified()) return {};
   return {
     mcpUrl: process.env.HYPERSPACE_MCP_URL || process.env.ORBITAL_MCP_URL,
     apiKey: process.env.HYPERSPACE_MCP_API_KEY || process.env.ORBITAL_MCP_API_KEY,
@@ -724,7 +726,7 @@ function readRealHyperspaceMcpEnv(airGapLocalOnly = false): { mcpUrl?: string; a
 }
 
 function readRealLucyMcpEnv(airGapLocalOnly = false): { mcpUrl?: string; apiKey?: string } {
-  if (airGapLocalOnly) return {};
+  if (airGapLocalOnly || !isDoubleVpnVerified()) return {};
   return {
     mcpUrl: process.env.LUCY01_MCP_URL,
     apiKey: process.env.LUCY01_MCP_API_KEY || process.env.LUCY01_VLLM_API_KEY,
@@ -823,6 +825,7 @@ function isAuthorizedAdminRequest(req: express.Request): boolean {
 
 async function isSafeRemoteServerUrl(rawUrl: unknown): Promise<boolean> {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return true;
+  if (!isDoubleVpnVerified()) return false;
   const normalized = isSafeServerEndpointUrl(rawUrl);
   if (!normalized) return false;
   let parsed: URL;
@@ -3388,6 +3391,33 @@ function loadInitialState(): VmTransmissionState {
 }
 
 let vmState: VmTransmissionState = loadInitialState();
+// Network state is derived from root-owned host evidence, not from disk, AI, chat, or UI.
+function refreshVerifiedNetworkState(): void {
+  const proof = readVpnProof();
+  setNetworkPaused(Boolean(vmState.localLockdown?.active));
+  const active = isDoubleVpnVerified();
+  const old = vmState.doubleVpn;
+  const base = createInitialDoubleVpnPolicy();
+  vmState = {
+    ...vmState,
+    endpoint: { ...vmState.endpoint, ipAddress: '127.0.0.1', remoteWsUrl: '', transportMode: vmState.endpoint.transportMode === 'novnc-rfb' ? 'ws-native' : vmState.endpoint.transportMode },
+    doubleVpn: {
+      ...base,
+      blockedAttemptsCount: old?.blockedAttemptsCount ?? 0,
+      hop1: { ...base.hop1, connected: active },
+      hop2: { ...base.hop2, connected: active },
+      tunnelActive: active,
+      killSwitchEngaged: !active,
+      blockReason: active ? null : base.blockReason,
+      lastVerifiedAt: proof ? new Date(proof.timestamp).toISOString() : base.lastVerifiedAt,
+    },
+  };
+}
+// In an unmanaged host, keep local application features available without network access.
+if (!isKernelIsolationActive()) {
+  vmState = { ...vmState, localLockdown: { ...vmState.localLockdown, active: true, externalConnectionsDetached: true, firewallPolicy: 'AIRGAP_DROP_ALL_EXTERNAL', reason: 'Brak izolowanej przestrzeni Double VPN; aplikacja pracuje lokalnie.' } };
+}
+refreshVerifiedNetworkState();
 let persistTimer: NodeJS.Timeout | null = null;
 let persistInFlight = false;
 let persistQueued = false;
@@ -3463,6 +3493,7 @@ async function flushPersistAsync(): Promise<void> {
 }
 
 function schedulePersist(): void {
+  refreshVerifiedNetworkState();
   if (persistTimer) return;
   persistTimer = setTimeout(() => {
     persistTimer = null;
@@ -4534,7 +4565,8 @@ function sendWs(ws: WebSocket, message: WsServerMessage): void {
 }
 
 function broadcastWs(message: WsServerMessage): void {
-  const payload = JSON.stringify(message);
+  refreshVerifiedNetworkState();
+  const payload = JSON.stringify('state' in message ? { ...message, state: vmState } : message);
   for (const ws of clients.keys()) {
     if (ws.readyState === WebSocket.OPEN) {
       ws.send(payload);
@@ -4662,7 +4694,7 @@ async function synchronizeSystemWithAutoRoot(
 
 async function startServer(): Promise<void> {
   const app = express();
-  app.set('trust proxy', 1);
+  app.set('trust proxy', false);
   app.disable('x-powered-by');
   const securityTracker = createRuntimeSecurityTracker();
   const hwBridgeVerifier = new HardwareAntiReplayVerifier(60_000);
@@ -4748,6 +4780,7 @@ async function startServer(): Promise<void> {
   };
 
   app.use((req, res, next) => {
+    refreshVerifiedNetworkState();
     const isHttps =
       req.secure ||
       String(req.headers['x-forwarded-proto'] || '')
@@ -5277,6 +5310,9 @@ async function startServer(): Promise<void> {
     if (sigBuf.length !== hmacBuf.length || !crypto.timingSafeEqual(sigBuf, hmacBuf)) {
       res.status(401).json({ ok: false, error: 'Nieprawidłowy podpis HMAC webhooka GitHub.' });
       return;
+    }
+    if (req.header('x-github-event') !== 'push' || req.body?.repository?.full_name !== 'u6930438163-code/Repozytorium_Shadow' || req.body?.ref !== 'refs/heads/main') {
+      res.status(403).json({ ok: false, error: 'Niedozwolone źródło webhooka.' }); return;
     }
     const startClearEpoch = chatClearEpoch;
     const result = await syncGithubProjectLinuxClientBidirectional(vmState, {
@@ -6346,9 +6382,11 @@ async function startServer(): Promise<void> {
     if (patch.restoreDoubleVpn && vmState.localLockdown.active) {
       const restored = setLocalFleetLockdown(vmState, false);
       vmState = restored.state;
+      refreshVerifiedNetworkState();
+      if (!vmState.doubleVpn.tunnelActive) vmState = setLocalFleetLockdown(vmState, true).state;
       schedulePersist();
       broadcastWs({ type: 'vm:state', state: vmState });
-      res.json({ ok: true, blocked: false, message: restored.logMessage, state: vmState });
+      res.json({ ok: true, blocked: !vmState.doubleVpn.tunnelActive, message: vmState.doubleVpn.blockReason ?? 'Zweryfikowano Double VPN na hoście.', state: vmState });
       return;
     }
     const updated = applyDoubleVpnPatch(vmState, patch);
@@ -11652,10 +11690,8 @@ async function startServer(): Promise<void> {
 
     const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : '';
     const secFetchSite = typeof req.headers['sec-fetch-site'] === 'string' ? req.headers['sec-fetch-site'] : '';
-    const trustedCaller = originHeader
-      ? isTrustedLocalWebSocketOrigin(originHeader, req.headers.host, PORT, req.headers['x-forwarded-host'])
-      : secFetchSite === 'same-origin' ||
-        isDirectLoopbackRequest(req.socket.remoteAddress, req.headers.host, isRequestProxied(req));
+    // A caller-controlled Origin or Sec-Fetch-Site header is not authentication.
+    const trustedCaller = isDirectLoopbackRequest(req.socket.remoteAddress, req.headers.host, isRequestProxied(req));
     if (!trustedCaller) {
       res.status(403).json({
         ok: false,
@@ -12319,7 +12355,7 @@ async function startServer(): Promise<void> {
         {
           phase: '5. Tarcza Serwera & Zależności',
           status: 'VERIFIED',
-          detail: `Ocena ochrony ${postureAfter.scorePct}% · Nagłówki HTTP + CSP + limity HTTP/WebSocket + 0 podatności w ${securityTracker.metrics.dependencyAuditPackagesChecked} pakietach.`,
+          detail: `Ocena ochrony ${postureAfter.scorePct}% · Nagłówki HTTP + CSP + limity HTTP/WebSocket + CVE: ${securityTracker.metrics.dependencyAuditVulnerabilities < 0 ? 'brak aktualnego skanu' : securityTracker.metrics.dependencyAuditVulnerabilities}.`,
         },
       ],
       summary: `Super-Misja Subagenta Linux_Shadow_SI_VM zakończona sukcesem (${postureAfter.scorePct}% ochrony, ${totalRecords} rekordów w 8 bazach, Abarkus Gen #${sealedAb.evolution.generation}, mostek ${targetBus} zweryfikowany kryptograficznie).`,
@@ -13327,8 +13363,8 @@ async function startServer(): Promise<void> {
   });
 
   // Synchronized console-deployed ChatGPT / Codex CLI (stdio MCP) and OpenAI Chat Tools routes
-  mountCodexCliRoutes(app, () => !isLocalOperationPermitted(vmState));
-  mountOpenAiChatRoutes(app, () => !isLocalOperationPermitted(vmState));
+  mountCodexCliRoutes(app, () => !isDoubleVpnVerified() || vmState.localLockdown.active);
+  mountOpenAiChatRoutes(app, () => !isDoubleVpnVerified() || vmState.localLockdown.active);
 
   const distDir = path.resolve(process.cwd(), 'dist');
   const distIndex = path.join(distDir, 'index.html');
@@ -13417,6 +13453,17 @@ export function injectQuery(url) {
     const protocols = String(req.headers['sec-websocket-protocol'] ?? '').split(',').map((p) => p.trim());
     return protocols.find((p) => p.startsWith('shadow-token.'))?.slice('shadow-token.'.length) || undefined;
   };
+  setInterval(() => {
+    for (const [socket, meta] of clients) {
+      if (meta.shieldSessionId !== 'admin-token-authorized' && (!securityTracker.antiEavesdropShield.isSessionLive(meta.shieldSessionId) || !securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(meta.shieldSessionId))) socket.close(4403, 'Session expired');
+    }
+    const before = vmState.doubleVpn.tunnelActive;
+    refreshVerifiedNetworkState();
+    if (before !== vmState.doubleVpn.tunnelActive) {
+      broadcastWs({ type: 'vm:state', state: vmState });
+      schedulePersist();
+    }
+  }, 5000).unref();
   const httpServer = http.createServer(app);
   const wss = new WebSocketServer({
     server: httpServer,
@@ -13623,7 +13670,12 @@ export function injectQuery(url) {
         Boolean(activeMeta?.shieldSessionId) &&
         (activeMeta?.shieldSessionId === 'admin-token-authorized' ||
           (activeMeta?.shieldKeyEpoch === currentEpoch &&
+            securityTracker.antiEavesdropShield.isSessionLive(activeMeta?.shieldSessionId) &&
             securityTracker.antiEavesdropShield.isSessionAllowedUnderLock(activeMeta?.shieldSessionId)));
+      if (!wsSessionActive) {
+        ws.close(4403, 'Session expired or revoked');
+        return;
+      }
       if (requireWsMutationAuth && !wsSessionActive) {
         securityTracker.metrics.wsUnauthorizedClosed += 1;
         sendWs(ws, {
@@ -14410,7 +14462,7 @@ export function injectQuery(url) {
     }
   }, 25_000);
 
-  // Autonomous 24/7 bidirectional GitHub sync for Project_linux_client (every 60s + live debounced triggers + boot)
+  // Autonomous 24/7 bidirectional GitHub sync for Repozytorium_Shadow (every 60s + live debounced triggers + boot)
   let pendingGithubSyncPromise: Promise<{
     ok: boolean;
     executed: boolean;
@@ -14712,7 +14764,9 @@ export function injectQuery(url) {
     // fs.watch optional if host kernel limits inotify watches
   }
 
-  const listenHost = CLI_HOST || process.env.HOST?.trim() || '0.0.0.0';
+  const listenHost = isKernelIsolationActive()
+    ? (CLI_HOST || process.env.HOST?.trim() || '0.0.0.0')
+    : '127.0.0.1';
   httpServer.listen(PORT, listenHost, () => {
     console.log(
       `[orbital_station] Live Transmission Server listening on http://${listenHost}:${PORT} (WS: /ws/live-transmission -> ${vmState.endpoint.vmName})`

@@ -26,3 +26,18 @@ npm run build
 ## Bezpieczeństwo dostępu zdalnego
 
 Przed udostępnieniem aplikacji ustaw silny, losowy `SHADOW_ADMIN_TOKEN` w Secrets środowiska (nie w repozytorium). Zdalne API, sesja operatora oraz WebSocket wymagają uwierzytelnienia. W przeglądarce użyj formularza logowania. Dostęp bez tokena jest ograniczony do bezpośredniego, nieproxy'owanego localhost. Nie umieszczaj tokenów, historii rozmów ani prywatnych danych w publicznym GitHub. Plik `data/shadow-si-state.json` pozostaje lokalny w synchronizacji zdalnej. Przy konflikcie Git zachowuje kopie i przerywa push; nie używa force. Audyt znanych podatności: `bun audit`. Instalacja: `bun install --frozen-lockfile`.
+
+## Reguła sieciowa: wyłącznie rzeczywisty Double VPN
+
+Domyślne uruchomienie `npm start` nasłuchuje tylko na 127.0.0.1 i odrzuca zewnętrzne połączenia aplikacji, zdalne powłoki i logowanie Codex bez izolacji. Status zapisany na dysku lub kliknięcie nie aktywują tunelu. Bezpośrednie adresy noVNC są wyłączone. Zdalna synchronizacja jest ograniczona do `u6930438163-code/Repozytorium_Shadow@main`; dane runtime nie są wysyłane do GitHub.
+
+Na własnym hoście Linux (root, iproute2, wireguard-tools, nftables, util-linux) przygotuj dwa **rzeczywiste** pliki konfiguracyjne WireGuard w formacie `wg setconf` (po jednym peerze, numeryczne różne IPv4, prawa 0600, bez sekcji wg-quick). Pierwszy peer musi mieć AllowedIPs obejmujące adres drugiego, drugi peer musi mieć AllowedIPs 0.0.0.0/0. Przygotuj adresy interfejsów oraz opcjonalny DNS osiągalny przez drugi tunel. Wygeneruj silne sekrety SHADOW_ADMIN_TOKEN i VAULT_MASTER_KEY, załaduj je tylko na hoście. Użyj dedykowanego użytkownika bez sudo, dostępu do Docker/socketów hosta ani innych uprawnień administracyjnych.
+
+```bash
+sudo --preserve-env=SHADOW_ADMIN_TOKEN,VAULT_MASTER_KEY,GITHUB_TOKEN \
+  bash scripts/run-double-vpn.sh APP_USER /bezpieczna/sciezka/hop1.conf /bezpieczna/sciezka/hop2.conf HOP1_CIDR HOP2_CIDR DNS_IP
+```
+
+Skrypt tworzy oddzielną przestrzeń sieciową: zewnętrzny socket WireGuard jest przypisany do hosta, drugi tunel zestawiany jest przez pierwszy; nftables pozwala wyłącznie na oznaczony ruch drugiego tunelu przez pierwszy, a ruch aplikacji wyłącznie przez wyjściowy tunel. Polityka DROP obejmuje IPv6 poza loopback, przekazywanie i wszelkie inne interfejsy. Aplikacja działa bez capabilities i no-new-privs. Root monitor weryfikuje ostatni handshake obu peerów. Bez świeżego dowodu aplikacja odmawia połączeń; nie przełącza ich na zwykłą sieć. Skrypt nie zmienia globalnego firewalla ani domyślnej trasy hosta. Zewnętrzni użytkownicy muszą wejść przez drugi tunel; w trybie lokalnym nie wystawia serwera na WAN. W środowiskach bez uprawnień do przestrzeni sieciowej działa tylko blokada na poziomie aplikacji, nie systemowa zapora.
+
+Nie zapisuj w repozytorium plików VPN, adresów peerów, kluczy ani danych runtime. Użyj osobnego tokena fine-grained ograniczonego do tego jednego repozytorium. Przed produkcją zweryfikuj działanie obu tuneli oraz blokadę po odłączeniu każdego z nich na własnym hoście.

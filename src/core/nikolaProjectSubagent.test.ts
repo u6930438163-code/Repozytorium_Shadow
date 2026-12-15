@@ -1,3 +1,4 @@
+import { isKernelIsolationActive } from '../../scripts/network-runtime.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -313,7 +314,7 @@ describe('Nikola AI Studio Project Subagent Tools & Security Boundaries', () => 
       // Read-only diagnostic runs via AEGIS-2 even with RESTRICTED kernelRoot
       const unameRes = await runNikolaSubagentDirectCommand('@aegis-2 uname -a', aegisCtx);
       assert.equal(unameRes.matched, true);
-      assert.equal(unameRes.ok, true);
+      assert.equal(unameRes.ok, isKernelIsolationActive());
       assert.equal(unameRes.updatedState.kernelRoot.unlocked, false);
       assert.equal(unameRes.updatedState.kernelRoot.mode, 'RESTRICTED');
       assert.equal(unameRes.updatedState.kernelRoot.allowArbitraryShell, false);
@@ -438,7 +439,7 @@ describe('Nikola AI Studio Project Subagent Tools & Security Boundaries', () => 
       // 4. Audited Linux diagnostic command via Linux_Shadow_SI_VM
       const unameRes = await runNikolaSubagentDirectCommand('uname -a', linuxVmCtx);
       assert.equal(unameRes.matched, true);
-      assert.equal(unameRes.ok, true);
+      assert.equal(unameRes.ok, isKernelIsolationActive());
       assert.equal(unameRes.toolCalls[0].toolName, 'project_run_command');
 
       // 5. Chat command processing for targetAi = 'linux_shadow_si_vm' invokes subagentDirectExecutor
@@ -1251,14 +1252,14 @@ describe('Nikola AI Studio Project Subagent Tools & Security Boundaries', () => 
       assert.equal(clearFallback.updatedState.chatMessages.length, 0);
 
       const ghFallback = await resolveSubagentIntentFallback(
-        'Synchronizuj obustronnie z githubem u6930438163-code/Project_linux_client automatycznie na żywo',
+        'Synchronizuj obustronnie z githubem u6930438163-code/Repozytorium_Shadow automatycznie na żywo',
         ctx
       );
       assert.equal(ghFallback.matched, true);
       assert.equal(ghFallback.ok, true);
       assert.equal(ghFallback.needsGithubSync, true);
       assert.equal(ghFallback.updatedState.githubSync.owner, 'u6930438163-code');
-      assert.equal(ghFallback.updatedState.githubSync.repoName, 'Project_linux_client');
+      assert.equal(ghFallback.updatedState.githubSync.repoName, 'Repozytorium_Shadow');
       assert.equal(ghFallback.updatedState.githubSync.syncMode, 'bidirectional');
       assert.equal(ghFallback.updatedState.githubSync.autoSyncOnSystemSync, true);
     } finally {

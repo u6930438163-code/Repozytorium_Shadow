@@ -22,7 +22,7 @@ test('Linux_Shadow_SI_VM host is migrated to spaceship Mitek_1 with identical in
   assert.equal(state.endpoint.stationName, 'Mitek_1');
   assert.equal(state.endpoint.vmName, 'Linux_Shadow_SI_VM');
   assert.equal(state.endpoint.ipAddress, '127.0.0.1');
-  assert.equal(state.endpoint.remoteWsUrl, 'ws://localhost:3000/ws/live-transmission');
+  assert.equal(state.endpoint.remoteWsUrl, '');
   assert.ok(state.endpoint.engineName.includes('Unreal Engine 5.6 Enterprise Apex'));
   assert.ok(state.endpoint.engineName.includes('Mitek_1'));
 });
@@ -71,10 +71,10 @@ test('updateVmNexusNodeModeInState and spawnVmNexusNodeInState update VM_Nexus_C
   assert.equal(spawnedRes.node.id, 'VM_Mitek_1_Mirror_07');
 });
 
-test('createInitialGithubSyncState and applyGithubConfigPatch lock exclusively to bidirectional Project_linux_client with u6930438163-code', () => {
+test('createInitialGithubSyncState and applyGithubConfigPatch lock exclusively to bidirectional Repozytorium_Shadow with u6930438163-code', () => {
   const gh = createInitialGithubSyncState('2026-12-07T03:00:00.000Z', false, 'u6930438163');
   assert.equal(gh.owner, 'u6930438163-code');
-  assert.equal(gh.repoName, 'Project_linux_client');
+  assert.equal(gh.repoName, 'Repozytorium_Shadow');
   assert.equal(gh.secretEnvVarName, 'GITHUB_TOKEN');
   assert.equal(gh.syncMode, 'bidirectional');
   assert.equal(gh.autoSyncOnSystemSync, true);
@@ -99,7 +99,7 @@ test('createInitialGithubSyncState and applyGithubConfigPatch lock exclusively t
   const patchedRes = applyGithubConfigPatch(
     base,
     {
-      repoName: 'Project_linux_client',
+      repoName: 'Repozytorium_Shadow',
       owner: 'u6930438163-code',
       branch: 'main',
       syncMode: 'bidirectional',
@@ -111,10 +111,10 @@ test('createInitialGithubSyncState and applyGithubConfigPatch lock exclusively t
   assert.equal(patchedRes.ok, true);
   if (!patchedRes.ok) return;
   assert.equal(patchedRes.state.githubSync.owner, 'u6930438163-code');
-  assert.equal(patchedRes.state.githubSync.repoName, 'Project_linux_client');
+  assert.equal(patchedRes.state.githubSync.repoName, 'Repozytorium_Shadow');
   assert.equal(
     patchedRes.state.githubSync.remoteUrl,
-    'https://github.com/u6930438163-code/Project_linux_client.git'
+    'https://github.com/u6930438163-code/Repozytorium_Shadow.git'
   );
 });
 
@@ -124,7 +124,7 @@ test('syncGithubProjectLinuxClientBidirectional pulls, pushes with force:false, 
   try {
     fs.mkdirSync(path.join(tmpRoot, 'src'), { recursive: true });
     fs.writeFileSync(path.join(tmpRoot, 'package.json'), JSON.stringify({ name: 'test-client' }), 'utf8');
-    fs.writeFileSync(path.join(tmpRoot, '.env.example'), 'PORT=3000\nGITHUB_OWNER=u6930438163-code\nGITHUB_REPO=Project_linux_client\nGITHUB_BRANCH=main\n', 'utf8');
+    fs.writeFileSync(path.join(tmpRoot, '.env.example'), 'PORT=3000\nGITHUB_OWNER=u6930438163-code\nGITHUB_REPO=Repozytorium_Shadow\nGITHUB_BRANCH=main\n', 'utf8');
     fs.writeFileSync(path.join(tmpRoot, '.env'), 'GITHUB_TOKEN=super_secret_should_never_sync\n', 'utf8');
     fs.writeFileSync(path.join(tmpRoot, 'src', 'local.ts'), 'export const localVal = 1;\n', 'utf8');
 
@@ -139,10 +139,10 @@ test('syncGithubProjectLinuxClientBidirectional pulls, pushes with force:false, 
       if (url === 'https://api.github.com/user') {
         return new Response(JSON.stringify({ login: 'u6930438163-code' }), { status: 200 });
       }
-      if (url === 'https://api.github.com/repos/u6930438163-code/Project_linux_client') {
+      if (url === 'https://api.github.com/repos/u6930438163-code/Repozytorium_Shadow') {
         return new Response(JSON.stringify({ default_branch: 'main' }), { status: 200 });
       }
-      if (url === 'https://api.github.com/repos/u6930438163-code/Project_linux_client/git/ref/heads/main') {
+      if (url === 'https://api.github.com/repos/u6930438163-code/Repozytorium_Shadow/git/ref/heads/main') {
         return new Response(JSON.stringify({ object: { sha: currentRemoteSha } }), { status: 200 });
       }
       if (url.includes('/git/trees/remotehash001?recursive=1')) {
@@ -200,7 +200,7 @@ test('syncGithubProjectLinuxClientBidirectional pulls, pushes with force:false, 
     assert.ok(uploadedTreePaths.includes('.env.example'));
     assert.ok(!uploadedTreePaths.includes('.env'));
     assert.equal(res.state.githubSync.owner, 'u6930438163-code');
-    assert.equal(res.state.githubSync.repoName, 'Project_linux_client');
+    assert.equal(res.state.githubSync.repoName, 'Repozytorium_Shadow');
     assert.equal(res.state.githubSync.syncMode, 'bidirectional');
     assert.equal(res.state.githubSync.syncPhase, 'SYNCED_REMOTE');
     assert.equal(res.state.githubSync.lastSyncStatus, 'SYNCED_BIDIRECTIONAL');
@@ -240,10 +240,10 @@ test('checkAutomaticGithubSyncNeeded ignores timestamp-only changes and conflict
       if (url === 'https://api.github.com/user') {
         return new Response(JSON.stringify({ login: 'u6930438163-code' }), { status: 200 });
       }
-      if (url === 'https://api.github.com/repos/u6930438163-code/Project_linux_client') {
+      if (url === 'https://api.github.com/repos/u6930438163-code/Repozytorium_Shadow') {
         return new Response(JSON.stringify({ default_branch: 'main' }), { status: 200 });
       }
-      if (url === 'https://api.github.com/repos/u6930438163-code/Project_linux_client/git/ref/heads/main') {
+      if (url === 'https://api.github.com/repos/u6930438163-code/Repozytorium_Shadow/git/ref/heads/main') {
         return new Response(JSON.stringify({ object: { sha: remoteHead } }), { status: 200 });
       }
       if (url.includes(`/git/trees/head-v1?recursive=1`)) {
@@ -448,10 +448,10 @@ test('syncGithubProjectLinuxClientBidirectional skips false .remote-conflict bac
       if (url === 'https://api.github.com/user') {
         return new Response(JSON.stringify({ login: 'u6930438163-code' }), { status: 200 });
       }
-      if (url === 'https://api.github.com/repos/u6930438163-code/Project_linux_client') {
+      if (url === 'https://api.github.com/repos/u6930438163-code/Repozytorium_Shadow') {
         return new Response(JSON.stringify({ default_branch: 'main' }), { status: 200 });
       }
-      if (url === 'https://api.github.com/repos/u6930438163-code/Project_linux_client/git/ref/heads/main') {
+      if (url === 'https://api.github.com/repos/u6930438163-code/Repozytorium_Shadow/git/ref/heads/main') {
         return new Response(JSON.stringify({ object: { sha: remoteHead } }), { status: 200 });
       }
       if (url.includes(`/git/trees/${remoteHead}?recursive=1`)) {
@@ -561,10 +561,10 @@ test('syncGithubProjectLinuxClientBidirectional skips identical non-tracked file
       if (url === 'https://api.github.com/user') {
         return new Response(JSON.stringify({ login: 'u6930438163-code' }), { status: 200 });
       }
-      if (url === 'https://api.github.com/repos/u6930438163-code/Project_linux_client') {
+      if (url === 'https://api.github.com/repos/u6930438163-code/Repozytorium_Shadow') {
         return new Response(JSON.stringify({ default_branch: 'main' }), { status: 200 });
       }
-      if (url === 'https://api.github.com/repos/u6930438163-code/Project_linux_client/git/ref/heads/main') {
+      if (url === 'https://api.github.com/repos/u6930438163-code/Repozytorium_Shadow/git/ref/heads/main') {
         return new Response(JSON.stringify({ object: { sha: 'head-nontracked-1' } }), { status: 200 });
       }
       if (url.includes('/git/trees/head-nontracked-1?recursive=1')) {

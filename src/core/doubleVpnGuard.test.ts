@@ -1,74 +1,33 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import {
-  applyDoubleVpnPatch,
-  createInitialDoubleVpnPolicy,
-  evaluateDoubleVpnGate,
-  recordDoubleVpnBlockedAttempt,
-} from './doubleVpnGuard.ts';
+import { test } from 'node:test';
+import { applyDoubleVpnPatch, createInitialDoubleVpnPolicy, evaluateDoubleVpnGate, recordDoubleVpnBlockedAttempt } from './doubleVpnGuard.ts';
 import { createInitialVmState } from './vmEngine.ts';
+import { isDoubleVpnVerified, readVpnProof, installNetworkGuard } from '../../scripts/network-runtime.mjs';
 
-describe('Double VPN-Only Connection Guard', () => {
-  it('allows traffic only when double-vpn mode has two distinct connected VPN hops', () => {
-    const policy = createInitialDoubleVpnPolicy('2026-12-07T00:00:00.000Z');
-    const gate = evaluateDoubleVpnGate(policy);
-    assert.equal(gate.allowed, true);
-    assert.equal(gate.reason, null);
-    assert.equal(policy.enforceDoubleVpnOnly, true);
-  });
-
-  it('blocks direct and single-vpn connections and engages Kill Switch immediately', () => {
-    const state = createInitialVmState('2026-12-07T00:00:00.000Z');
-
-    const directRes = applyDoubleVpnPatch(state, { requestedMode: 'direct' });
-    assert.equal(directRes.ok, true);
-    if (!directRes.ok) return;
-    assert.equal(directRes.blocked, true);
-    assert.equal(directRes.state.doubleVpn.killSwitchEngaged, true);
-    assert.equal(directRes.state.doubleVpn.tunnelActive, false);
-    assert.equal(directRes.state.doubleVpn.blockedAttemptsCount, 1);
-
-    const singleRes = applyDoubleVpnPatch(directRes.state, { requestedMode: 'single-vpn' });
-    assert.equal(singleRes.ok, true);
-    if (!singleRes.ok) return;
-    assert.equal(singleRes.blocked, true);
-    assert.equal(singleRes.state.doubleVpn.killSwitchEngaged, true);
-    assert.equal(singleRes.state.doubleVpn.blockedAttemptsCount, 2);
-  });
-
-  it('blocks when either Hop 1 or Hop 2 disconnects or uses identical endpoints', () => {
-    const state = createInitialVmState();
-
-    const hop2Down = applyDoubleVpnPatch(state, { hop2: { connected: false } });
-    assert.equal(hop2Down.ok, true);
-    if (!hop2Down.ok) return;
-    assert.equal(hop2Down.blocked, true);
-    assert.equal(hop2Down.state.doubleVpn.killSwitchEngaged, true);
-
-    const sameEndpoints = applyDoubleVpnPatch(state, {
-      hop2: { endpoint: state.doubleVpn.hop1.endpoint, connected: true },
-    });
-    assert.equal(sameEndpoints.ok, true);
-    if (!sameEndpoints.ok) return;
-    assert.equal(sameEndpoints.blocked, true);
-    assert.ok(sameEndpoints.logMessage.includes('dwa różne serwery'));
-  });
-
-  it('restores verified Double VPN tunnel and records blocked operational attempts', () => {
-    const state = createInitialVmState();
-    const down = applyDoubleVpnPatch(state, { requestedMode: 'direct' });
-    assert.equal(down.ok, true);
-    if (!down.ok) return;
-
-    const blockedOp = recordDoubleVpnBlockedAttempt(down.state, 'vm:command');
-    assert.equal(blockedOp.state.doubleVpn.blockedAttemptsCount, 2);
-    assert.equal(blockedOp.state.eventLog[0].category, 'security');
-
-    const restored = applyDoubleVpnPatch(blockedOp.state, { restoreDoubleVpn: true });
-    assert.equal(restored.ok, true);
-    if (!restored.ok) return;
-    assert.equal(restored.blocked, false);
-    assert.equal(restored.state.doubleVpn.tunnelActive, true);
-    assert.equal(restored.state.doubleVpn.killSwitchEngaged, false);
-  });
+test('initial VPN is disconnected; no synthetic peer IP or success', () => {
+  const vpn = createInitialDoubleVpnPolicy();
+  assert.equal(evaluateDoubleVpnGate(vpn).allowed, false);
+  assert.equal(vpn.tunnelActive, false);
+  assert.equal(vpn.killSwitchEngaged, true);
+  assert.equal(vpn.hop1.endpoint, '');
+  assert.equal(vpn.hop2.endpoint, '');
+});
+test('direct, single and forged connected flags cannot activate the VPN', () => {
+  for (const patch of [{requestedMode:'direct'}, {requestedMode:'single-vpn'}, {hop1:{connected:true,endpoint:'unknown:51820'},hop2:{connected:true}}, {restoreDoubleVpn:true}] as const) {
+    const result = applyDoubleVpnPatch(createInitialVmState(), patch);
+    assert.ok(result.ok);
+    assert.equal(result.blocked, true);
+    assert.equal(result.state.doubleVpn.tunnelActive, false);
+    assert.equal(result.state.doubleVpn.killSwitchEngaged, true);
+  }
+  const attempt = recordDoubleVpnBlockedAttempt(createInitialVmState(), 'test');
+  assert.equal(attempt.state.doubleVpn.blockedAttemptsCount, 1);
+});
+test('runtime network guard blocks fetch before any DNS without proof', async (t) => {
+  if (readVpnProof()) return t.skip('requires unmanaged runtime');
+  assert.equal(isDoubleVpnVerified(), false);
+  // Child process isolates global network guard from other unit tests.
+  const { execFileSync } = await import('node:child_process');
+  const code = "import {installNetworkGuard} from './scripts/network-runtime.mjs'; installNetworkGuard(); try { await fetch('https://example.invalid'); process.exit(1); } catch(e) { if(!String(e).includes('DOUBLE_VPN_REQUIRED')) process.exit(2); }";
+  execFileSync(process.execPath, ['--input-type=module','-e',code], { cwd: process.cwd(), timeout: 5000 });
 });

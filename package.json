@@ -4,10 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "node --import tsx server.ts",
     "build": "vite build",
-    "start": "tsx server.ts",
-    "preview": "vite preview",
+    "start": "node --import tsx server.ts",
+    "preview": "vite preview --host 127.0.0.1",
     "clean": "rm -rf dist server.js",
     "test": "node --import tsx --test src/core/*.test.ts",
     "lint": "tsc --noEmit",

@@ -702,7 +702,7 @@ export function syncMitek1ManifestToState(
             name: `Hop 1 · WireGuard -> ${shipName} Binary Hyperspace Gate`,
             endpoint:
               manifest.network?.hop1_endpoint ||
-              'wg0://10.88.1.1:51820 (Mitek_1 Binary Hyperspace Gate)',
+              '',
             connected: true,
           },
           hop2: {
@@ -710,11 +710,11 @@ export function syncMitek1ManifestToState(
             name: `Hop 2 · OpenVPN-DCO -> ${shipName} (${engineName})`,
             endpoint:
               manifest.network?.hop2_endpoint ||
-              `tun-dco0://25.240.1.1:443 (${shipName} ${engineName} Core)`,
+              '',
             connected: true,
           },
-          tunnelActive: true,
-          killSwitchEngaged: false,
+          tunnelActive: false,
+          killSwitchEngaged: true,
           blockReason: null,
           lastVerifiedAt: nowIso,
         },

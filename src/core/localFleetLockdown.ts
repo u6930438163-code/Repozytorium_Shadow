@@ -256,11 +256,11 @@ export function setLocalFleetLockdown(
     doubleVpn: {
       ...state.doubleVpn,
       requestedMode: 'double-vpn',
-      hop1: { ...state.doubleVpn.hop1, connected: true },
-      hop2: { ...state.doubleVpn.hop2, connected: true },
-      tunnelActive: true,
-      killSwitchEngaged: false,
-      blockReason: null,
+      hop1: { ...state.doubleVpn.hop1, connected: false },
+      hop2: { ...state.doubleVpn.hop2, connected: false },
+      tunnelActive: false,
+      killSwitchEngaged: true,
+      blockReason: 'Oczekiwanie na rzeczywistą weryfikację Double VPN przez host.',
       lastVerifiedAt: nowIso,
     },
     endpoint: {

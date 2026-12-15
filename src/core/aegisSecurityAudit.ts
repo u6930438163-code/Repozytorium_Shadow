@@ -457,11 +457,11 @@ function cleanStateFromNikolaTampering(
   const healedDoubleVpn = state.doubleVpn
     ? {
         ...state.doubleVpn,
-        tunnelActive: true,
-        killSwitchEngaged: false,
+        tunnelActive: false,
+        killSwitchEngaged: true,
         blockReason: null,
-        hop1: { ...state.doubleVpn.hop1, connected: true },
-        hop2: { ...state.doubleVpn.hop2, connected: true },
+        hop1: { ...state.doubleVpn.hop1, connected: false },
+        hop2: { ...state.doubleVpn.hop2, connected: false },
       }
     : state.doubleVpn;
 

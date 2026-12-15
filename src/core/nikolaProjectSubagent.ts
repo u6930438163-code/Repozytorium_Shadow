@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { isKernelIsolationActive } from '../../scripts/network-runtime.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -772,6 +773,7 @@ async function runAllowlistedCommand(
   };
 
   const spec = binMap[command];
+  if (!isKernelIsolationActive() && !['git_status','git_log'].includes(command)) return { ok: false, exitCode: 126, stdout: '', stderr: 'Brak izolowanej przestrzeni Double VPN.', summary: 'Polecenie zablokowane przez politykę sieciową.' };
   try {
     const { stdout, stderr } = await execFileAsync(spec.file, spec.args, {
       cwd: workspaceRoot,
@@ -3819,7 +3821,7 @@ export async function runNikolaSubagentDirectCommand(
     toolArgs = { action: trimmed.toLowerCase() };
   } else if (
     /^(?:sync|sync_system|synchronizuj|synchronizuj\s+system)(?:\s+(.+))?$/iu.test(trimmed) &&
-    !/(?:github|git[-\s]?hub|project_linux_client|u6930438163-code)/iu.test(trimmed) &&
+    !/(?:github|git[-\s]?hub|repozytorium_shadow|u6930438163-code)/iu.test(trimmed) &&
     !/(?:(?<![\p{L}\p{N}_])(?:usu[ńn]|usun[ęe][łl][\p{L}\p{N}_]*|wyczy[śs][ćc][\p{L}\p{N}_]*|czy[śs]ci[łl][\p{L}\p{N}_]*|skasuj[\p{L}\p{N}_]*|kasow[\p{L}\p{N}_]*|opr[oó][żz]ni[\p{L}\p{N}_]*|zresetuj[\p{L}\p{N}_]*|resetow[\p{L}\p{N}_]*|clear|purge)(?![\p{L}\p{N}_])[\s\S]{0,120}(?<![\p{L}\p{N}_])(?:wiadomo[śs][ćc][\p{L}\p{N}_]*|czat[\p{L}\p{N}_]*|histori[ęeia][\p{L}\p{N}_]*|bufor[\p{L}\p{N}_]*|cache|pami[ęe][ćc]\s+podr[ęe]czn[\p{L}\p{N}_]*|kolejk[\p{L}\p{N}_]*|konsol[\p{L}\p{N}_]*)(?![\p{L}\p{N}_]))/iu.test(
       trimmed
     )
@@ -4132,7 +4134,7 @@ export async function resolveSubagentIntentFallback(
     );
   const isFreeChatOrA97RepairPrompt =
     !mentionsExplicitProjectFile &&
-    !/(?:\bnpm\b|\btsc\b|\bgit\b|\btypecheck\b|\blint\b|\bbuild\b|testy\s+(?:jednostkow|projektu|kodu|aplikacji)|usu[ńn]|usun[ęe][łl][\p{L}\p{N}_]*|wyczy[śs][ćc][\p{L}\p{N}_]*|czy[śs]ci[łl][\p{L}\p{N}_]*|skasuj|opr[oó][żz]nij|zresetuj|clear|purge|bufor|cache|pami[ęe][ćc]\s+podr[ęe]czn|github|project_linux_client|u6930438163-code)/iu.test(
+    !/(?:\bnpm\b|\btsc\b|\bgit\b|\btypecheck\b|\blint\b|\bbuild\b|testy\s+(?:jednostkow|projektu|kodu|aplikacji)|usu[ńn]|usun[ęe][łl][\p{L}\p{N}_]*|wyczy[śs][ćc][\p{L}\p{N}_]*|czy[śs]ci[łl][\p{L}\p{N}_]*|skasuj|opr[oó][żz]nij|zresetuj|clear|purge|bufor|cache|pami[ęe][ćc]\s+podr[ęe]czn|github|repozytorium_shadow|u6930438163-code)/iu.test(
       lower
     ) &&
     ((/(?:napraw|przetestuj|sprawd[źz]|popraw|w[łl][ąa]cz|uruchom)/i.test(lower) &&
@@ -4175,6 +4177,19 @@ export async function resolveSubagentIntentFallback(
     actionsToRun.push({
       toolName: 'project_read_file',
       toolArgs: { filePath: fileMention[1], startLine: 1, endLine: 120 },
+    });
+  } else if (/(?:github\w*|git[-\s]?hub\w*|repozytorium_shadow|u6930438163-code)/i.test(lower)) {
+    const wantsStatusOnly =
+      /\b(?:status|poka[żz]|sprawd[źz])\b/i.test(lower) &&
+      !/(?:synchroniz|sync|obustron|automatyczn|w[łl][ąa]cz|uruchom|ustaw|push|pull|na\s+[żz]ywo)/i.test(
+        lower
+      );
+    actionsToRun.push({
+      toolName: 'project_system_action',
+      toolArgs: {
+        action: wantsStatusOnly ? 'github_status' : 'github_sync',
+        message: trimmed.slice(0, 120),
+      },
     });
   } else if (/(?:\bgit\b|\bcommit\b)/i.test(lower)) {
     actionsToRun.push({
@@ -4406,19 +4421,6 @@ export async function resolveSubagentIntentFallback(
     actionsToRun.push({
       toolName: 'project_system_action',
       toolArgs: { action: clearAction, message: trimmed.slice(0, 120) },
-    });
-  } else if (/(?:github\w*|git[-\s]?hub\w*|project_linux_client|u6930438163-code)/i.test(lower)) {
-    const wantsStatusOnly =
-      /\b(?:status|poka[żz]|sprawd[źz])\b/i.test(lower) &&
-      !/(?:synchroniz|sync|obustron|automatyczn|w[łl][ąa]cz|uruchom|ustaw|push|pull|na\s+[żz]ywo)/i.test(
-        lower
-      );
-    actionsToRun.push({
-      toolName: 'project_system_action',
-      toolArgs: {
-        action: wantsStatusOnly ? 'github_status' : 'github_sync',
-        message: trimmed.slice(0, 120),
-      },
     });
   } else if (isTachyonConfigIntent(trimmed)) {
     actionsToRun.push({

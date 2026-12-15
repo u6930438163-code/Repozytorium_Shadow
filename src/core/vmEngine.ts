@@ -309,7 +309,7 @@ export function createInitialVmState(
       kernelVersion: 'LINUX_SHADOW_SIGNAL 2.0.0 · FULL-SPECTRUM-LAMBDA · KERNEL-OMEGA (Linux 6.12.14-ai-studio-local x86_64)',
       ipAddress: '127.0.0.1',
       transportMode: 'ue5-pixel-streaming',
-      remoteWsUrl: 'ws://localhost:3000/ws/live-transmission',
+      remoteWsUrl: '',
       quality: '1080p120',
       refreshRateHz: 120,
       encryptionLabel:
@@ -467,7 +467,7 @@ export function tickVmFrame(
 ): { state: VmTransmissionState; frame: LiveFramePacket } {
   const spec = getProfileSpec(state.endpoint.quality);
   const nextSeq = state.metrics.frameSeq + 1;
-  const linkAllowed = state.doubleVpn.tunnelActive || Boolean(state.localLockdown?.active);
+  const linkAllowed = true; // Local rendering does not require network egress.
 
   if (state.powerState !== 'RUNNING' || !linkAllowed) {
     const frozenMetrics = {
@@ -1314,6 +1314,7 @@ export function validateEndpointPatch(
   }
 
   if (patch.transportMode !== undefined) {
+    if (patch.transportMode === 'novnc-rfb') return { ok: false, error: 'Bezpośredni noVNC jest odłączony. Użyj lokalnej transmisji.' };
     if (
       patch.transportMode !== 'ue5-pixel-streaming' &&
       patch.transportMode !== 'ws-native' &&
@@ -1332,27 +1333,9 @@ export function validateEndpointPatch(
   }
 
   if (patch.remoteWsUrl !== undefined) {
-    const urlStr = patch.remoteWsUrl.trim();
-    if (urlStr.length > 0) {
-      let parsed: URL;
-      try {
-        parsed = new URL(urlStr);
-      } catch {
-        return {
-          ok: false,
-          error: 'Adres serwera noVNC/WebSocket musi być poprawnym URL (ws:// lub wss://).',
-        };
-      }
-      if (parsed.protocol !== 'wss:') {
-        return {
-          ok: false,
-          error:
-            'Reguła Double VPN Only wymaga szyfrowanego protokołu wss:// (nieszyfrowany ws:// jest zablokowany).',
-        };
-      }
-      cleaned.remoteWsUrl = urlStr;
-      cleaned.encryptionLabel = 'Double VPN (2× WireGuard) + UE5 WSS';
-    }
+    if (patch.remoteWsUrl.trim()) return { ok: false, error: 'Bezpośrednie zewnętrzne adresy WebSocket/noVNC są wyłączone.' };
+    cleaned.remoteWsUrl = '';
+
   }
 
   if (cleaned.transportMode === 'ws-native' || cleaned.transportMode === 'ue5-pixel-streaming') {
@@ -1565,11 +1548,11 @@ export function unlockSystemAndKernel(
     doubleVpn: {
       ...state.doubleVpn,
       requestedMode: 'double-vpn',
-      hop1: { ...state.doubleVpn.hop1, connected: true },
-      hop2: { ...state.doubleVpn.hop2, connected: true },
-      tunnelActive: true,
-      killSwitchEngaged: false,
-      blockReason: null,
+      hop1: { ...state.doubleVpn.hop1, connected: false },
+      hop2: { ...state.doubleVpn.hop2, connected: false },
+      tunnelActive: false,
+      killSwitchEngaged: true,
+      blockReason: 'Oczekiwanie na rzeczywistą weryfikację Double VPN przez host.',
       lastVerifiedAt: nowIso,
     },
     vllmHybrid: {

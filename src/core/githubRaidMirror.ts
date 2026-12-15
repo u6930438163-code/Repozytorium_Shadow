@@ -14,7 +14,7 @@ function nextRaidEventId(prefix = 'raid'): string {
 }
 
 export const DEFAULT_GITHUB_OWNER = 'u6930438163-code';
-export const DEFAULT_GITHUB_REPO_NAME = 'Project_linux_client';
+export const DEFAULT_GITHUB_REPO_NAME = 'Repozytorium_Shadow';
 export const DEFAULT_GITHUB_BRANCH = 'main';
 export const DEFAULT_RAID_ARRAY = '/dev/md0' as const;
 export const DEFAULT_MIRROR_DIRECTORY = 'linux_shadow_si_vm/mitek_1_raid1_mirror';
@@ -24,7 +24,7 @@ export function normalizeGithubOwner(rawOwner?: string | null): string {
   if (!trimmed || trimmed === 'u6930438163') {
     return DEFAULT_GITHUB_OWNER;
   }
-  return trimmed;
+  return DEFAULT_GITHUB_OWNER;
 }
 
 export function createInitialVmNexusNodes(
@@ -244,7 +244,7 @@ export function createInitialGithubSyncState(
       {
         sha: 'a1c9f42',
         message:
-          'Sync: Linux_Shadow_SI_VM + Mitek_1 RAID-1 Mirror + Mapa Taktyczna UE 5.6 -> repozytorium Project_linux_client',
+          'Sync: Linux_Shadow_SI_VM + Mitek_1 RAID-1 Mirror + Mapa Taktyczna UE 5.6 -> repozytorium Repozytorium_Shadow',
         author: 'Nikola Mitek (Shadow_SI) <u6930438163@gmail.com>',
         ts: nowIso,
         direction: 'bidirectional',
@@ -415,20 +415,16 @@ export function applyGithubConfigPatch(
   }
   const repoName = DEFAULT_GITHUB_REPO_NAME;
 
-  const owner =
-    patch.owner !== undefined
-      ? normalizeGithubOwner(patch.owner)
-      : normalizeGithubOwner(current.owner);
-  if (!/^[a-zA-Z0-9-]+$/.test(owner)) {
+  const owner = DEFAULT_GITHUB_OWNER;
+  if (patch.owner && ![DEFAULT_GITHUB_OWNER, 'u6930438163'].includes(patch.owner.trim())) {
     return {
       ok: false,
       error: 'Nazwa właściciela (owner) GitHub jest nieprawidłowa.',
     };
   }
 
-  const branch =
-    patch.branch !== undefined ? patch.branch.trim() || 'main' : current.branch || 'main';
-  if (!/^[a-zA-Z0-9._/-]+$/.test(branch)) {
+  const branch = DEFAULT_GITHUB_BRANCH;
+  if (patch.branch && patch.branch.trim() !== DEFAULT_GITHUB_BRANCH) {
     return {
       ok: false,
       error: 'Nazwa gałęzi (branch) Git jest nieprawidłowa.',

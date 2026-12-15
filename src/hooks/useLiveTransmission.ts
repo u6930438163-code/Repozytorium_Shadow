@@ -1966,15 +1966,15 @@ export function useLiveTransmission(
           setErrorMessage(null);
           flashNotice(
             data.message ||
-              `Zsynchronizowano obustronnie repozytorium GitHub Project_linux_client (${direction}) + lustro RAID-1 Mitek_1`
+              `Zsynchronizowano obustronnie repozytorium GitHub Repozytorium_Shadow (${direction}) + lustro RAID-1 Mitek_1`
           );
           return { ok: true, status: data.status, message: data.message };
         }
-        const err = data?.error || data?.message || 'Nie udało się zsynchronizować GitHub Project_linux_client.';
+        const err = data?.error || data?.message || 'Nie udało się zsynchronizować GitHub Repozytorium_Shadow.';
         setErrorMessage(err);
         return { ok: false, status: data?.status, message: data?.message, error: err };
       } catch {
-        const err = 'Błąd komunikacji z silnikiem synchronizacji GitHub Project_linux_client.';
+        const err = 'Błąd komunikacji z silnikiem synchronizacji GitHub Repozytorium_Shadow.';
         setErrorMessage(err);
         return { ok: false, error: err };
       } finally {
@@ -2005,7 +2005,7 @@ export function useLiveTransmission(
         if (data?.ok) {
           setErrorMessage(null);
           flashNotice(
-            `Zapisano konfigurację repozytorium GitHub (${data.state?.githubSync?.repoName ?? 'Project_linux_client'})`
+            `Zapisano konfigurację repozytorium GitHub (${data.state?.githubSync?.repoName ?? 'Repozytorium_Shadow'})`
           );
           return { ok: true };
         }

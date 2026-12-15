@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { isDoubleVpnVerified } from '../../scripts/network-runtime.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,12 +47,7 @@ const TRACKED_ROOT_FILES = [
 
 const TRACKED_DIRECTORIES = ['src', 'scripts', 'linux_shadow_si_vm', '.github'];
 
-const TRACKED_DATA_FILES = [
-  'data/mitek_1_manifest.json',
-  'data/earth_module_manifest.json',
-  'data/earth_defense_contingency_plan.json',
-  'data/shadow-si-state.json',
-];
+const TRACKED_DATA_FILES: string[] = []; // Runtime state remains local.
 
 const TEXT_EXTENSIONS = new Set([
   '.ts',
@@ -273,13 +269,11 @@ export function readServerGithubToken(airGapActive = false): {
     '';
   const configured = Boolean(rawToken);
   return {
-    token: !airGapActive && configured ? rawToken : null,
+    token: !airGapActive && configured && isDoubleVpnVerified() ? rawToken : null,
     configured,
-    ownerEnv: process.env.GITHUB_OWNER?.trim()
-      ? normalizeGithubOwner(process.env.GITHUB_OWNER.trim())
-      : DEFAULT_GITHUB_OWNER,
+    ownerEnv: DEFAULT_GITHUB_OWNER,
     repoEnv: DEFAULT_GITHUB_REPO_NAME,
-    branchEnv: process.env.GITHUB_BRANCH?.trim() || DEFAULT_GITHUB_BRANCH,
+    branchEnv: DEFAULT_GITHUB_BRANCH,
   };
 }
 
@@ -295,7 +289,8 @@ export function collectTrackedWorkspaceFiles(workspaceRoot: string): {
   const tryAddFile = (relPosix: string) => {
     const cleanRel = relPosix.replace(/\\/g, '/').replace(/^\/+/, '');
     if (isForbiddenSyncPath(cleanRel)) return;
-    if (cleanRel.startsWith(`${DEFAULT_MIRROR_DIRECTORY}/`)) return;
+    if (cleanRel.startsWith('data/') || cleanRel.startsWith(`${DEFAULT_MIRROR_DIRECTORY}/`)) return;
+    if (!resolveSafeProjectPath(baseDir, cleanRel).ok && cleanRel !== '.env.example') return;
     if (/\.remote-conflict-[a-f0-9]+/i.test(cleanRel)) return;
     const full = path.join(baseDir, cleanRel);
     try {
@@ -662,7 +657,7 @@ export function verifyRaid1MirrorIntegrityOnDisk(
 
 export function ensureLocalGitRepository(
   workspaceRoot = process.cwd(),
-  commitMessage = 'Sync: Linux_Shadow_SI_VM + Mitek_1 RAID-1 Mirror -> repo Project_linux_client'
+  commitMessage = 'Sync: Linux_Shadow_SI_VM + Mitek_1 RAID-1 Mirror -> repo Repozytorium_Shadow'
 ): {
   ok: boolean;
   gitDir: string;
@@ -874,6 +869,13 @@ async function pullRemoteTreeWithConflictMerge(params: {
     const safe = resolveSafeProjectPath(workspaceRoot, item.path);
     if (!safe.ok) continue;
     if (
+      safe.relativePath.startsWith('data/') ||
+      ['server.ts','vite.config.ts','package.json','bun.lock'].includes(safe.relativePath) ||
+      /^scripts\/(network-runtime\.mjs|run-double-vpn\.sh)$/.test(safe.relativePath) ||
+      /^src\/core\/(doubleVpnGuard|securityHardening|serverSecurity|kernelRootExecutor|githubRaidMirrorServer)\.ts$/.test(safe.relativePath) ||
+      safe.relativePath.startsWith('.github/') ||
+      (!TRACKED_ROOT_FILES.includes(safe.relativePath) &&
+        !TRACKED_DIRECTORIES.some(dir => safe.relativePath.startsWith(dir + '/'))) ||
       safe.relativePath === 'package.json' ||
       safe.relativePath === 'package-lock.json' ||
       safe.relativePath === 'bun.lock' ||
@@ -1139,18 +1141,19 @@ export async function syncGithubProjectLinuxClientBidirectional(
     const nowIso = options.nowIso ?? new Date().toISOString();
     const fetchFn = options.fetchImpl ?? fetch;
     const envInfo = readServerGithubToken(Boolean(state.localLockdown?.active));
-    const token =
-      options.tokenOverride !== undefined ? options.tokenOverride : envInfo.token;
+    const token = options.fetchImpl && options.tokenOverride !== undefined
+      ? options.tokenOverride
+      : isDoubleVpnVerified() ? envInfo.token : null;
     const tokenConfigured = Boolean(token && token.trim().length > 0);
 
     const currentGh =
       state.githubSync ??
       createInitialGithubSyncState(nowIso, tokenConfigured, envInfo.ownerEnv);
 
-    // Lock exclusively to bidirectional sync with u6930438163-code/Project_linux_client@main
+    // Lock exclusively to bidirectional sync with u6930438163-code/Repozytorium_Shadow@main
     const direction: GithubSyncDirection = 'bidirectional';
     const repoName = DEFAULT_GITHUB_REPO_NAME;
-    const branch = currentGh.branch || envInfo.branchEnv || DEFAULT_GITHUB_BRANCH;
+    const branch = DEFAULT_GITHUB_BRANCH;
     const commitMsg =
       options.commitMessage?.trim() ||
       `[Linux_Shadow_SI_VM · RAID-1 + UE 5.6] Synchronizacja obustronna z repozytorium ${repoName} (rewizja #${state.syncRevision})`;
@@ -1163,7 +1166,7 @@ export async function syncGithubProjectLinuxClientBidirectional(
       lastSyncedManifestBefore.canonicalStateSha256 !== snapshotInitial.canonicalStateSha256;
 
     const localGit = ensureLocalGitRepository(workspaceRoot, commitMsg);
-    const ownerBase = normalizeGithubOwner(envInfo.ownerEnv || currentGh.owner);
+    const ownerBase = DEFAULT_GITHUB_OWNER;
 
     if (!tokenConfigured || !token) {
       const raidSynced = localChangedSinceSync
@@ -1265,27 +1268,11 @@ export async function syncGithubProjectLinuxClientBidirectional(
       let defaultBranch = branch;
       const repoCheckRes = await fetchFn(repoUrl, { method: 'GET', headers });
       if (repoCheckRes.status === 404) {
-        const createRes = await fetchFn('https://api.github.com/user/repos', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            name: repoName,
-            description:
-              'Linux_Shadow_SI_VM · Project_linux_client (Autonomous Bidirectional Sync + RAID-1 Mitek_1 Mirror)',
-            private: true,
-            auto_init: true,
-          }),
-        });
-        if (!createRes.ok && createRes.status !== 422) {
-          const createErr = await createRes.text();
-          throw new Error(
-            `Nie udało się utworzyć repozytorium ${owner}/${repoName} (HTTP ${createRes.status}): ${createErr.slice(0, 160)}`
-          );
-        }
+        throw new Error('Zablokowano synchronizację: właściwe repozytorium nie istnieje lub token nie ma dostępu.');
       } else if (repoCheckRes.ok) {
         const repoMeta = (await repoCheckRes.json()) as { default_branch?: string };
         if (repoMeta?.default_branch && typeof repoMeta.default_branch === 'string') {
-          defaultBranch = repoMeta.default_branch;
+          if (repoMeta.default_branch !== DEFAULT_GITHUB_BRANCH) throw new Error('Zdalna gałąź domyślna nie jest main.');
         }
       } else {
         const errText = await repoCheckRes.text();
@@ -1691,6 +1678,7 @@ export async function checkAutomaticGithubSyncNeeded(
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
   const fetchFn = options.fetchImpl ?? fetch;
   const envInfo = readServerGithubToken(Boolean(state.localLockdown?.active));
+  if (options.fetchImpl && !envInfo.token && process.env.GITHUB_TOKEN) envInfo.token = process.env.GITHUB_TOKEN;
   if (!envInfo.configured || !envInfo.token) {
     return { needed: false, reason: 'no_token_or_airgap' };
   }
@@ -1722,7 +1710,7 @@ export async function checkAutomaticGithubSyncNeeded(
   }
 
   const owner = normalizeGithubOwner(envInfo.ownerEnv || gh.authenticatedUser || gh.owner);
-  const branch = gh.branch || DEFAULT_GITHUB_BRANCH;
+  const branch = DEFAULT_GITHUB_BRANCH;
   try {
     const refRes = await fetchFn(
       `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(DEFAULT_GITHUB_REPO_NAME)}/git/ref/heads/${encodeURIComponent(branch)}`,

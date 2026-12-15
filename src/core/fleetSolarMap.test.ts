@@ -144,7 +144,7 @@ test('syncMitek1ManifestToState synchronizes Mitek_1 ship, normalizes engine to 
   assert.ok(synced.vllmHybrid.primary.label.includes('Mitek_1'));
   assert.ok(synced.vllmHybrid.primary.label.includes('Linux_Shadow_SI_VM'));
   assert.equal(synced.vllmHybrid.primary.label.includes('Nikola Mitek'), false);
-  assert.equal(synced.doubleVpn.tunnelActive, true);
+  assert.equal(synced.doubleVpn.tunnelActive, false);
   assert.equal(synced.localLockdown.firewallRules.length, 5);
   assert.ok(synced.localLockdown.reason?.includes('Mitek_1'));
 });

@@ -57,6 +57,7 @@ export default defineConfig(() => {
       ],
     },
     server: {
+      fs: { strict: true, deny: ['.env', '.env.*', '*.{crt,pem,key}', '**/.git/**', '**/data/**', '**/encrypted_vault/**', '**/shadow-admin-auth.json'] },
       allowedHosts: [
         'localhost',
         '127.0.0.1',

@@ -10,7 +10,7 @@ describe('Local Fleet Air-Gap & Firewall Lockdown (Flota lokalnie)', () => {
   it('immediately detaches all external connections, enforces DROP ALL WAN firewall rules, posts Lucy_01 alert, and keeps local operation permitted', () => {
     const initial = createInitialVmState('2026-12-07T12:00:00.000Z');
     assert.equal(initial.localLockdown.active, false);
-    assert.equal(initial.doubleVpn.tunnelActive, true);
+    assert.equal(initial.doubleVpn.tunnelActive, false);
 
     const locked = setLocalFleetLockdown(initial, true, '2026-12-07T12:01:00.000Z');
     const st = locked.state;
@@ -48,10 +48,10 @@ describe('Local Fleet Air-Gap & Firewall Lockdown (Flota lokalnie)', () => {
     assert.equal(restored.state.localLockdown.active, false);
     assert.equal(restored.state.localLockdown.externalConnectionsDetached, false);
     assert.equal(restored.state.localLockdown.firewallPolicy, 'STANDARD_DOUBLE_VPN');
-    assert.equal(restored.state.doubleVpn.tunnelActive, true);
-    assert.equal(restored.state.doubleVpn.hop1.connected, true);
-    assert.equal(restored.state.doubleVpn.hop2.connected, true);
-    assert.equal(restored.state.doubleVpn.killSwitchEngaged, false);
-    assert.equal(isLocalOperationPermitted(restored.state), true);
+    assert.equal(restored.state.doubleVpn.tunnelActive, false);
+    assert.equal(restored.state.doubleVpn.hop1.connected, false);
+    assert.equal(restored.state.doubleVpn.hop2.connected, false);
+    assert.equal(restored.state.doubleVpn.killSwitchEngaged, true);
+    assert.equal(isLocalOperationPermitted(restored.state), false);
   });
 });

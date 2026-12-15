@@ -118,8 +118,8 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
       state.resources.hostTotalStorageGb
     );
 
-  // GitHub Project_linux_client bidirectional sync form state
-  const [ghRepoName, setGhRepoName] = useState(githubSync.repoName || 'Project_linux_client');
+  // GitHub Repozytorium_Shadow bidirectional sync form state
+  const [ghRepoName, setGhRepoName] = useState(githubSync.repoName || 'Repozytorium_Shadow');
   const [ghOwner, setGhOwner] = useState(githubSync.owner || '');
   const [ghBranch, setGhBranch] = useState(githubSync.branch || 'main');
   const [ghAutoSync, setGhAutoSync] = useState(githubSync.autoSyncOnSystemSync);
@@ -199,7 +199,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
   ]);
 
   useEffect(() => {
-    setGhRepoName(githubSync.repoName || 'Project_linux_client');
+    setGhRepoName(githubSync.repoName || 'Repozytorium_Shadow');
     setGhOwner(githubSync.owner || '');
     setGhBranch(githubSync.branch || 'main');
     setGhAutoSync(githubSync.autoSyncOnSystemSync);
@@ -238,7 +238,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
     if (!onUpdateGithubConfig) return;
     setGhFeedback(null);
     const res = await onUpdateGithubConfig({
-      repoName: 'Project_linux_client',
+      repoName: 'Repozytorium_Shadow',
       owner: ghOwner.trim(),
       branch: ghBranch.trim() || 'main',
       syncMode: 'bidirectional',
@@ -247,7 +247,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
     if (res.ok) {
       setGhFeedback({
         kind: 'ok',
-        text: `Zapisano konfigurację automatycznej obustronnej synchronizacji GitHub z repozytorium: Project_linux_client (branch: ${ghBranch.trim() || 'main'}).`,
+        text: `Zapisano konfigurację automatycznej obustronnej synchronizacji GitHub z repozytorium: Repozytorium_Shadow (branch: ${ghBranch.trim() || 'main'}).`,
       });
     } else if (res.error) {
       setGhFeedback({ kind: 'err', text: res.error });
@@ -263,12 +263,12 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
         kind: 'ok',
         text:
           res.message ||
-          `Wykonano obustronną synchronizację GitHub (Pull ⇄ Push) wyłącznie z repozytorium Project_linux_client oraz lustrzaną replikację RAID-1 na Mitek_1.`,
+          `Wykonano obustronną synchronizację GitHub (Pull ⇄ Push) wyłącznie z repozytorium Repozytorium_Shadow oraz lustrzaną replikację RAID-1 na Mitek_1.`,
       });
     } else {
       setGhFeedback({
         kind: 'err',
-        text: res.error || res.message || 'Błąd synchronizacji GitHub Project_linux_client.',
+        text: res.error || res.message || 'Błąd synchronizacji GitHub Repozytorium_Shadow.',
       });
     }
   };
@@ -291,9 +291,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
     setSavingVpn(true);
     setVpnFeedback(null);
     const res = await onSaveDoubleVpn({
-      requestedMode: 'double-vpn',
-      hop1: { endpoint: hop1Endpoint, protocol: hop1Protocol, connected: true },
-      hop2: { endpoint: hop2Endpoint, protocol: hop2Protocol, connected: true },
+      restoreDoubleVpn: true,
     });
     setSavingVpn(false);
     if (res.ok) {
@@ -367,7 +365,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Full GitHub Bidirectional Sync (repo: Project_linux_client · Secrets: GITHUB_TOKEN) + RAID-1 Mitek_1 Mirror Panel */}
+      {/* Full GitHub Bidirectional Sync (repo: Repozytorium_Shadow · Secrets: GITHUB_TOKEN) + RAID-1 Mitek_1 Mirror Panel */}
       <section
         data-testid="github-nicole-raid1-panel"
         className="border border-cyan-500/40 bg-[#0e131d] p-6 space-y-5"
@@ -436,7 +434,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
                   id="gh-repo-name-input"
                   data-testid="gh-repo-name-input"
                   type="text"
-                  value="Project_linux_client"
+                  value="Repozytorium_Shadow"
                   readOnly
                   className="w-full px-2.5 py-1.5 text-xs font-mono bg-[#07090e] border border-cyan-500/40 text-cyan-300 focus:border-cyan-500 cursor-not-allowed"
                   required
@@ -488,7 +486,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
                 />
                 <span>
                   Automatyczna obustronna synchronizacja w tle (co 60s + przy „Synchronizuj system”) wyłącznie z{' '}
-                  <strong className="text-cyan-300">Project_linux_client</strong> + RAID-1
+                  <strong className="text-cyan-300">Repozytorium_Shadow</strong> + RAID-1
                 </span>
               </label>
 
@@ -498,7 +496,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-mono font-semibold border border-cyan-500/60 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
-                Zapisz konfigurację Project_linux_client
+                Zapisz konfigurację Repozytorium_Shadow
               </button>
             </div>
 
@@ -517,7 +515,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
               </div>
               <div className="text-slate-400">
                 {githubSync.history[0]?.summary ??
-                  'Skonfigurowano automatyczną obustronną synchronizację GitHub (wyłącznie Project_linux_client) oraz lustro RAID-1 na statku Mitek_1.'}
+                  'Skonfigurowano automatyczną obustronną synchronizację GitHub (wyłącznie Repozytorium_Shadow) oraz lustro RAID-1 na statku Mitek_1.'}
               </div>
             </div>
           </form>
@@ -637,115 +635,9 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
           )}
         </div>
 
-        {/* Connection Mode Enforcement Selector */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <button
-            type="button"
-            onClick={() => handleVpnModeSelect('double-vpn')}
-            className={`p-3 text-left border transition-colors cursor-pointer ${
-              state.doubleVpn.requestedMode === 'double-vpn' && state.doubleVpn.tunnelActive
-                ? 'border-emerald-500 bg-emerald-500/10 text-slate-100'
-                : 'border-slate-800 bg-[#07090e] text-slate-300 hover:border-slate-700'
-            }`}
-          >
-            <div className="text-xs font-semibold">Double VPN (2× Hop)</div>
-            <div className="mt-0.5 text-[11px] font-mono text-emerald-400">
-              DOZWOLONE · jedyny akceptowany tryb
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleVpnModeSelect('single-vpn')}
-            className={`p-3 text-left border transition-colors cursor-pointer ${
-              state.doubleVpn.requestedMode === 'single-vpn'
-                ? 'border-rose-500 bg-rose-500/15 text-rose-200'
-                : 'border-slate-800 bg-[#07090e] text-slate-400 hover:border-rose-500/50'
-            }`}
-          >
-            <div className="text-xs font-semibold">Pojedynczy VPN (1× Hop)</div>
-            <div className="mt-0.5 text-[11px] font-mono text-rose-400">
-              ZABLOKOWANE · uruchamia Kill Switch
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleVpnModeSelect('direct')}
-            className={`p-3 text-left border transition-colors cursor-pointer ${
-              state.doubleVpn.requestedMode === 'direct'
-                ? 'border-rose-500 bg-rose-500/15 text-rose-200'
-                : 'border-slate-800 bg-[#07090e] text-slate-400 hover:border-rose-500/50'
-            }`}
-          >
-            <div className="text-xs font-semibold">Połączenie bezpośrednie</div>
-            <div className="mt-0.5 text-[11px] font-mono text-rose-400">
-              ZABLOKOWANE · uruchamia Kill Switch
-            </div>
-          </button>
-        </div>
-
-        {/* Hop 1 & Hop 2 Endpoints */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="border border-slate-800 bg-[#07090e] p-4 space-y-3">
-            <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-slate-200 font-semibold">Hop 1 · Węzeł wejściowy</span>
-              <span
-                className={state.doubleVpn.hop1.connected ? 'text-emerald-400' : 'text-rose-400'}
-              >
-                {state.doubleVpn.hop1.connected ? 'POŁĄCZONY' : 'ROZŁĄCZONY'}
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <input
-                type="text"
-                value={hop1Endpoint}
-                onChange={(e) => setHop1Endpoint(e.target.value)}
-                aria-label="Endpoint Hop 1"
-                className="sm:col-span-2 px-2.5 py-1.5 text-xs font-mono bg-[#0e131d] border border-slate-700 text-slate-100"
-                required
-              />
-              <select
-                value={hop1Protocol}
-                onChange={(e) => setHop1Protocol(e.target.value as VpnProtocol)}
-                aria-label="Protokół Hop 1"
-                className="px-2.5 py-1.5 text-xs font-mono bg-[#0e131d] border border-slate-700 text-slate-100"
-              >
-                <option value="WireGuard">WireGuard</option>
-                <option value="OpenVPN-DCO">OpenVPN-DCO</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="border border-slate-800 bg-[#07090e] p-4 space-y-3">
-            <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-slate-200 font-semibold">Hop 2 · Węzeł wyjściowy</span>
-              <span
-                className={state.doubleVpn.hop2.connected ? 'text-emerald-400' : 'text-rose-400'}
-              >
-                {state.doubleVpn.hop2.connected ? 'POŁĄCZONY' : 'ROZŁĄCZONY'}
-              </span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <input
-                type="text"
-                value={hop2Endpoint}
-                onChange={(e) => setHop2Endpoint(e.target.value)}
-                aria-label="Endpoint Hop 2"
-                className="sm:col-span-2 px-2.5 py-1.5 text-xs font-mono bg-[#0e131d] border border-slate-700 text-slate-100"
-                required
-              />
-              <select
-                value={hop2Protocol}
-                onChange={(e) => setHop2Protocol(e.target.value as VpnProtocol)}
-                aria-label="Protokół Hop 2"
-                className="px-2.5 py-1.5 text-xs font-mono bg-[#0e131d] border border-slate-700 text-slate-100"
-              >
-                <option value="WireGuard">WireGuard</option>
-                <option value="OpenVPN-DCO">OpenVPN-DCO</option>
-              </select>
-            </div>
-          </div>
+        <div className="border border-slate-800 bg-[#07090e] p-4 text-sm text-slate-300">
+          Dozwolone wyłącznie dwa tunele WireGuard skonfigurowane na hoście. Bezpośrednie IP, single VPN i ręczne deklarowanie statusu są wyłączone.
+          <div className="mt-2 text-xs">Hop 1: {state.doubleVpn.hop1.connected ? 'zweryfikowany' : 'rozłączony'} · Hop 2: {state.doubleVpn.hop2.connected ? 'zweryfikowany' : 'rozłączony'}</div>
         </div>
 
         {vpnFeedback && (
@@ -766,7 +658,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
           className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-cyan-500 text-slate-950 hover:bg-cyan-400 disabled:opacity-50 transition-colors cursor-pointer"
         >
           <Save className="w-3.5 h-3.5" />
-          Zapisz i zweryfikuj Double VPN
+          Sprawdź stan Double VPN
         </button>
       </form>
 
@@ -858,7 +750,8 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
 
               <button
                 type="button"
-                onClick={() => setTransportMode('novnc-rfb')}
+                disabled
+                title="Bezpośrednie połączenia noVNC są odłączone"
                 className={`p-3 text-left border transition-colors cursor-pointer ${
                   transportMode === 'novnc-rfb'
                     ? 'border-cyan-500 bg-cyan-500/10 text-slate-100'

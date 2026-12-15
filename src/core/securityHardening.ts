@@ -76,7 +76,7 @@ export interface SecurityHardeningMetrics {
   exclusiveSessionLock: boolean;
   cspActive: boolean;
   iframeCompatibleFraming: boolean;
-  dependencyAuditVulnerabilities: 0;
+  dependencyAuditVulnerabilities: number;
   dependencyAuditPackagesChecked: number;
 }
 
@@ -92,9 +92,8 @@ export function stripUnsafeObjectKeys<T>(
   onBlockedKey?: (key: string) => void,
   depth = 0
 ): T {
-  if (depth > 24 || input === null || typeof input !== 'object') {
-    return input;
-  }
+  if (input === null || typeof input !== 'object') return input;
+  if (depth > 24) { onBlockedKey?.('maximum_depth'); return null as T; }
   if (Array.isArray(input)) {
     return input.map((item) => stripUnsafeObjectKeys(item, onBlockedKey, depth + 1)) as unknown as T;
   }
@@ -419,6 +418,11 @@ export class AntiEavesdropShield {
     return { valid: true, session, reason: 'Zweryfikowana sesja operatora.' };
   }
 
+  public isSessionLive(sessionId: string | null | undefined, nowMs = Date.now()): boolean {
+    this.pruneExpired(nowMs);
+    return Boolean(sessionId && this.sessions.has(sessionId));
+  }
+
   public isSessionAllowedUnderLock(sessionId: string | null | undefined): boolean {
     if (!this.exclusiveSessionLock) return true;
     if (!this.pinnedSessionId) return false;
@@ -645,8 +649,8 @@ export function createRuntimeSecurityTracker(startedAt = new Date().toISOString(
     exclusiveSessionLock: false,
     cspActive: true,
     iframeCompatibleFraming: true,
-    dependencyAuditVulnerabilities: 0,
-    dependencyAuditPackagesChecked: 390,
+    dependencyAuditVulnerabilities: -1,
+    dependencyAuditPackagesChecked: 0,
   };
 
   return {
@@ -697,7 +701,7 @@ export function applyHardenedSecurityHeaders(
   }
   // Iframe-compatible CSP (intentionally omits frame-ancestors 'none' so embedded previews work cleanly)
   const scriptSrc = options.isProd
-    ? "script-src 'self' 'unsafe-inline' blob:"
+    ? "script-src 'self' blob:"
     : "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:";
   res.setHeader(
     'Content-Security-Policy',
@@ -707,11 +711,11 @@ export function applyHardenedSecurityHeaders(
       "form-action 'self'",
       "object-src 'none'",
       scriptSrc,
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "font-src 'self' data: https://fonts.gstatic.com",
-      "img-src 'self' data: blob: https:",
+      "style-src 'self' 'unsafe-inline'",
+      "font-src 'self' data:",
+      "img-src 'self' data: blob:",
       "media-src 'self' data: blob:",
-      "connect-src 'self' ws: wss: blob:",
+      "connect-src 'self'",
       "worker-src 'self' blob:",
     ].join('; ')
   );

@@ -434,7 +434,7 @@ export const LiveDisplayCanvas: React.FC<LiveDisplayCanvasProps> = ({
   const [novncError, setNovncError] = useState<string | null>(null);
   const [novncNonce, setNovncNonce] = useState(0);
 
-  const isNovnc = state.endpoint.transportMode === 'novnc-rfb';
+  const isNovnc = false; // Direct browser RFB/WebSocket endpoints are disabled by network policy.
   const isUe5Mode = state.endpoint.transportMode === 'ue5-pixel-streaming';
   const showUe53D = isUe5Mode && ue5RenderMode !== 'vm-2d-overlay';
   const spec = getProfileSpec(state.endpoint.quality);

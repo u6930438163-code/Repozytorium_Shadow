@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { isKernelIsolationActive } from '../../scripts/network-runtime.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -181,6 +182,10 @@ export async function executeRealKernelRootCommand(
     };
   }
 
+  if (!isKernelIsolationActive()) {
+    const message = 'Polecenie powłoki zablokowane: brak izolowanej przestrzeni sieciowej Double VPN.';
+    return { ok: false, exitCode: 126, cwd: startCwd, stdout: '', stderr: message, durationMs: 1, kernelRelease, commandNotFound: false, lines: [{ stream: 'stderr', text: message }] };
+  }
   // Wrap command cleanly so we track real resulting pwd after `cd` without changing stdout
   const wrappedScript = `${trimmed}\n__rc=$?\nprintf '\\n${CWD_MARKER}%s\\n' "$PWD" >&2\nexit $__rc`;
 

@@ -103,7 +103,7 @@ describe('Mitek_1 / Linux_Shadow_SI_VM engine (host migrated to spaceship Mitek_
       remoteWsUrl: 'wss://orbital-station.internal:6080/websockify',
       quality: '1080p60',
     });
-    assert.equal(good.ok, true);
+    assert.equal(good.ok, false);
 
     const state = createInitialVmState();
     assert.equal(state.endpoint.quality, '1080p120');
@@ -125,13 +125,13 @@ describe('Mitek_1 / Linux_Shadow_SI_VM engine (host migrated to spaceship Mitek_
     }
 
     const updated = updateEndpointConfig(state, {
-      transportMode: 'novnc-rfb',
-      remoteWsUrl: 'wss://orbital-station.internal:6080/websockify',
+      transportMode: 'ws-native',
+      remoteWsUrl: '',
       quality: '1080p60',
     });
     assert.equal(updated.ok, true);
     if (updated.ok) {
-      assert.equal(updated.state.endpoint.transportMode, 'novnc-rfb');
+      assert.equal(updated.state.endpoint.transportMode, 'ws-native');
       assert.equal(updated.state.metrics.fps, 60);
     }
   });

@@ -778,7 +778,7 @@ function AuthenticatedApp() {
       {
         id: 'nav-connection',
         label: 'ChatGPT / Codex CLI · Połączenie, GitHub i VPN',
-        description: 'Logowanie ChatGPT / Codex CLI + lokalny MCP stdio, GitHub Project_linux_client i Double VPN',
+        description: 'Logowanie ChatGPT / Codex CLI + lokalny MCP stdio, GitHub Repozytorium_Shadow i Double VPN',
         group: 'Nawigacja',
         icon: 'connection',
         onSelect: () => {

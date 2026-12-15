@@ -1,3 +1,4 @@
+import { isKernelIsolationActive } from '../../scripts/network-runtime.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, it } from 'node:test';
@@ -19,7 +20,8 @@ import { processVmCommandThroughVllmHybrid, type ServerKernelCommandExecutor } f
 import { createInitialVmState, unlockSystemAndKernel } from './vmEngine.ts';
 
 describe('Unlocked KERNEL /root Execution & Proactive System Sync', () => {
-  it('executes arbitrary Linux commands, pipelines, and tracks cwd on live container kernel', async () => {
+  it('executes arbitrary Linux commands, pipelines, and tracks cwd on live container kernel', async (t) => {
+    if (!isKernelIsolationActive()) { const r = await executeRealKernelRootCommand('echo unsafe'); assert.equal(r.exitCode, 126); return; }
     const res = await executeRealKernelRootCommand('uname -r && echo hello-kernel | tr a-z A-Z', {
       workspaceRoot: process.cwd(),
       cwd: process.cwd(),
@@ -37,6 +39,7 @@ describe('Unlocked KERNEL /root Execution & Proactive System Sync', () => {
   });
 
   it('redacts secret env vars and blocks catastrophic root filesystem wipes', async () => {
+    if (!isKernelIsolationActive()) { assert.ok(isCatastrophicKernelCommand('rm -rf /')); assert.equal((await executeRealKernelRootCommand('rm -rf /')).exitCode,126); return; }
     const prevKey = process.env.TEST_DUMMY_API_KEY;
     process.env.TEST_DUMMY_API_KEY = 'super-secret-value-123456';
     try {
@@ -88,13 +91,14 @@ describe('Unlocked KERNEL /root Execution & Proactive System Sync', () => {
     };
     const unlocked = unlockSystemAndKernel(locked, 'Test odblokowania', '2026-12-07T00:01:00.000Z');
     assert.equal(unlocked.state.powerState, 'RUNNING');
-    assert.equal(unlocked.state.doubleVpn.tunnelActive, true);
+    assert.equal(unlocked.state.doubleVpn.tunnelActive, false);
     assert.equal(unlocked.state.localLockdown.active, false);
     assert.equal(unlocked.state.kernelRoot.unlocked, true);
     assert.equal(unlocked.state.kernelRoot.mode, 'UNRESTRICTED_KERNEL_ROOT');
   });
 
-  it('routes arbitrary VM Console commands and /root chat commands through kernelExecutor', async () => {
+  it('routes arbitrary VM Console commands and /root chat commands through kernelExecutor', async (t) => {
+    if (!isKernelIsolationActive()) return t.skip('requires host-enforced network namespace');
     const initial = createInitialVmState('2026-12-07T00:00:00.000Z');
     const kernelExecutor: ServerKernelCommandExecutor = (cmd, vmState) =>
       executeRealKernelRootCommand(cmd, {
@@ -135,7 +139,8 @@ describe('Unlocked KERNEL /root Execution & Proactive System Sync', () => {
     assert.ok(lastMsg.content.includes('Odzywam się pierwsza'));
   });
 
-  it('allows Subagent Nikola project_run_command to execute real Linux commands and unlock_system', async () => {
+  it('allows Subagent Nikola project_run_command to execute real Linux commands and unlock_system', async (t) => {
+    if (!isKernelIsolationActive()) return t.skip('requires host-enforced network namespace');
     const state = createInitialVmState('2026-12-07T00:00:00.000Z');
     const ctx = {
       workspaceRoot: process.cwd(),

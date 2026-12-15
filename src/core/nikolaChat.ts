@@ -1165,16 +1165,16 @@ export function executeRootOrchestrationDirective(
       doubleVpn: {
         ...working.doubleVpn,
         enforceDoubleVpnOnly: true,
-        tunnelActive: true,
-        killSwitchEngaged: false,
+        tunnelActive: false,
+        killSwitchEngaged: true,
         blockReason: null,
         hop1: {
           ...working.doubleVpn.hop1,
-          connected: true,
+          connected: false,
         },
         hop2: {
           ...working.doubleVpn.hop2,
-          connected: true,
+          connected: false,
         },
       },
       raidMirror: working.raidMirror
